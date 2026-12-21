@@ -220,6 +220,7 @@ public:
     int32_t s_copy(int i) const;
 
     bool     get_rs_replay() const;
+    bool     get_rs_snapshots() const; // rollback keeps per-seq snapshots: the states are never in place
     uint32_t get_rs_rep(int i) const; // pending tokens replayed by ubatch seq i
 
 private:

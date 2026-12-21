@@ -28,6 +28,8 @@ export interface DatabaseConversation {
 	/** Tool categories disabled for this conversation */
 	disabledToolCategories?: ToolSource[];
 	forkedFromConversationId?: string;
+	/** Out of every sidebar section, found through the search dialog, its pin and group kept. */
+	archived?: boolean;
 	/** Sidebar group the conversation is sorted into. */
 	groupId?: string;
 	pinned?: boolean;
@@ -151,6 +153,8 @@ export interface DatabaseMessage {
 	isSynthetic?: boolean;
 	/** Steps a compaction node keeps as written before it, read by the model after its summary */
 	kept?: number;
+	/** What the tool calls a compaction node summarizes acted on, its earlier compactions' included */
+	toolActivity?: ToolActivity;
 	children: string[];
 	extra?: DatabaseMessageExtra[];
 	timings?: ChatMessageTimings;
