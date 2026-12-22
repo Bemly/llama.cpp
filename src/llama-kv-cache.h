@@ -6,6 +6,7 @@
 #include "llama-memory.h"
 
 #include <memory>
+#include <cstdlib>
 #include <set>
 #include <unordered_map>
 #include <vector>
@@ -319,7 +320,9 @@ private:
     const uint32_t n_stream  = 1;
 
     // the floor of n_kv that keeps the graph the same across batches; training rebuilds it every step
-    uint32_t n_pad_graph = 256;
+    // padding keeps the graph shape stable across batches, but every padded K/V cell is attended:
+    // LLAMA_KV_PAD_GRAPH trades graph rebuilds for less padding work
+    uint32_t n_pad_graph = getenv("LLAMA_KV_PAD_GRAPH") ? (uint32_t) atoi(getenv("LLAMA_KV_PAD_GRAPH")) : 64;
 
     // SWA
     const uint32_t n_swa = 0;
