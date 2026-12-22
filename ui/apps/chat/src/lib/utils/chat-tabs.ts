@@ -1,7 +1,5 @@
 import { NEW_CHAT_TAB_ID, ROUTES } from '#lib/constants/index.ts';
 import { RouterService } from '#lib/services/router.service.ts';
-import { resolve } from '$app/paths';
-import type { ResolvedPathname } from '$app/types';
 
 interface TabRoute {
 	params: Partial<Record<string, string>>;
@@ -13,8 +11,8 @@ export interface TabView {
 	/** Tab of the current route; null on a page without one. */
 	activeId: string | null;
 	/** Where to go when the last visible tab closes. */
-	fallbackHref: ResolvedPathname;
-	hrefFor: (id: string) => ResolvedPathname;
+	fallbackHref: string;
+	hrefFor: (id: string) => string;
 	/** Visible tab ids, in strip order. */
 	ids: string[];
 }
@@ -33,20 +31,8 @@ export function resolveTabTarget(page: TabRoute): string | null {
 export function resolveTabView(page: TabRoute, openTabs: string[]): TabView {
 	return {
 		activeId: resolveTabTarget(page),
-		fallbackHref: resolve(ROUTES.START),
-		hrefFor: (id) => (id === NEW_CHAT_TAB_ID ? resolve(ROUTES.START) : RouterService.chat(id)),
+		fallbackHref: ROUTES.START,
+		hrefFor: (id) => (id === NEW_CHAT_TAB_ID ? ROUTES.START : RouterService.chat(id)),
 		ids: openTabs
 	};
-}
-
-/**
- * Tab the close shortcut closes in place of the window: the active one, unless
- * it is a lone new chat. Null leaves the shortcut to the window.
- */
-export function resolveWindowCloseTab(page: TabRoute, openTabs: string[]): string | null {
-	const { activeId, ids } = resolveTabView(page, openTabs);
-
-	if (!activeId || !ids.includes(activeId)) return null;
-
-	return activeId === NEW_CHAT_TAB_ID && ids.length === 1 ? null : activeId;
 }

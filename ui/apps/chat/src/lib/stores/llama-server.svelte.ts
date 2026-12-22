@@ -6,28 +6,19 @@
  * PropsService for the /props fetch.
  */
 
-import { HTTP_STATUS } from '#lib/constants/index.ts';
 import { ServerRole } from '#lib/enums/index.ts';
 import { PropsService } from '#lib/services/props.service.ts';
 import { ApiError } from '#lib/utils/index.ts';
 
 const LOADING_RETRY_INTERVAL_MS = 1000;
-/** How long a server that doesn't answer is retried quietly before the UI says it's unavailable. */
-const SERVER_CONNECT_GRACE_MS = 3000;
 
 class ServerStore {
-	/** Whether llama-server turns away a request without an API key (`--api-key`); null until checked. */
-	asksForApiKey = $state<boolean | null>(null);
 	error = $state<string | null>(null);
-	/** In the first seconds of connecting, while the server doesn't answer yet: the UI shows a quiet loading state, not an error. */
-	isConnecting = $state(false);
 	loading = $state(false);
 	props = $state<ApiLlamaCppServerProps | null>(null);
 	role = $state<ServerRole | null>(null);
 	status = $state<number | null>(null);
 	private fetchPromise: Promise<void> | null = null;
-	private graceTimer: ReturnType<typeof setTimeout> | null = null;
-	private hasHadGrace = false;
 	private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 	get contextSize(): number | null {
@@ -54,8 +45,6 @@ class ServerStore {
 
 	clear(): void {
 		this.clearRetryTimer();
-		this.endGrace();
-		this.hasHadGrace = false;
 		this.props = null;
 		this.error = null;
 		this.status = null;
@@ -65,7 +54,9 @@ class ServerStore {
 	}
 
 	/**
-	 * @param background - Set by the automatic retry poll: skips the `loading` flag, so the alert's Retry button doesn't spin on every tick.
+	 * @param background - Set by the automatic "still loading" poll. Skips the
+	 * `loading` flag flip so the UI doesn't bounce between the full loading
+	 * splash and the chat screen every retry tick.
 	 */
 	async fetch({ background = false }: { background?: boolean } = {}): Promise<void> {
 		if (this.fetchPromise) return this.fetchPromise;
@@ -76,7 +67,11 @@ class ServerStore {
 			this.loading = true;
 		}
 
-		if (this.props === null) this.startGrace();
+		// Don't clear an existing "still loading" error before a retry -
+		// doing so would unmount/remount the error banner every second.
+		if (this.status !== 503) {
+			this.error = null;
+		}
 
 		const fetchPromise = (async () => {
 			try {
@@ -85,19 +80,13 @@ class ServerStore {
 				this.props = props;
 				this.error = null;
 				this.status = null;
-				this.endGrace();
 				this.detectRole(props);
 			} catch (error: unknown) {
 				this.error = error instanceof Error ? error.message : String(error);
 				this.status = error instanceof ApiError ? error.status : null;
 				console.error('Error fetching server properties:', error);
 
-				// no answer at all (apiFetch wraps fetch's TypeError) may be a server still starting
-				const isUnreachable = error instanceof Error && error.cause instanceof TypeError;
-
-				if (!isUnreachable) this.endGrace();
-
-				if (isUnreachable || this.status === HTTP_STATUS.SERVICE_UNAVAILABLE) {
+				if (this.status === 503) {
 					this.scheduleRetry();
 				}
 			} finally {
@@ -129,15 +118,6 @@ class ServerStore {
 		}
 	}
 
-	private endGrace(): void {
-		if (this.graceTimer) {
-			clearTimeout(this.graceTimer);
-			this.graceTimer = null;
-		}
-
-		this.isConnecting = false;
-	}
-
 	private scheduleRetry(): void {
 		if (this.retryTimer) return;
 
@@ -145,14 +125,6 @@ class ServerStore {
 			this.retryTimer = null;
 			this.fetch({ background: true });
 		}, LOADING_RETRY_INTERVAL_MS);
-	}
-
-	private startGrace(): void {
-		if (this.hasHadGrace) return;
-
-		this.hasHadGrace = true;
-		this.isConnecting = true;
-		this.graceTimer = setTimeout(() => this.endGrace(), SERVER_CONNECT_GRACE_MS);
 	}
 }
 

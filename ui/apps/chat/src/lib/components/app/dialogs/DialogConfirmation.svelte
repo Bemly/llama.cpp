@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
 	import { KeyboardKey } from '#lib/enums/index.ts';
-	import type { Snippet } from 'svelte';
+	import type { Component, Snippet } from 'svelte';
 
 	interface Props {
 		open: boolean;
@@ -10,6 +10,7 @@
 		confirmText?: string;
 		cancelText?: string;
 		variant?: 'default' | 'destructive';
+		icon?: Component;
 		onConfirm: () => void;
 		onCancel: () => void;
 		onKeydown?: (event: KeyboardEvent) => void;
@@ -21,6 +22,7 @@
 		children,
 		confirmText = 'Confirm',
 		description,
+		icon,
 		onCancel,
 		onConfirm,
 		onKeydown,
@@ -30,8 +32,7 @@
 	}: Props = $props();
 
 	function handleKeydown(event: KeyboardEvent) {
-		// Enter on a focused button presses that button, Cancel included
-		if (event.key === KeyboardKey.ENTER && !(event.target instanceof HTMLButtonElement)) {
+		if (event.key === KeyboardKey.ENTER) {
 			event.preventDefault();
 
 			onConfirm();
@@ -50,7 +51,16 @@
 <AlertDialog.Root onOpenChange={handleOpenChange} {open}>
 	<AlertDialog.Content onkeydown={handleKeydown}>
 		<AlertDialog.Header>
-			<AlertDialog.Title>{title}</AlertDialog.Title>
+			<AlertDialog.Title class="flex items-center gap-2">
+				{#if icon}
+					{@const IconComponent = icon}
+
+					<IconComponent
+						class="size-icon-lg {variant === 'destructive' ? 'text-destructive' : ''}"
+					/>
+				{/if}
+				{title}
+			</AlertDialog.Title>
 
 			<AlertDialog.Description>
 				{description}

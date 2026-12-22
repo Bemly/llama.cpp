@@ -8,7 +8,8 @@ import {
 	type SheetFrame,
 	sheetFrameAt,
 	type SheetRects,
-	shiftSheetRects
+	shiftSheetRects,
+	shouldExpandChatForm
 } from '#lib/components/app/chat/ChatForm/chat-form-expand.ts';
 import { CHAT_FORM_EASE_OUT, CHAT_FORM_SHEET_MS, UI_DATA_ATTRS } from '#lib/constants/index.ts';
 import { deviceStore, uiStore } from '#lib/stores/index.ts';
@@ -25,12 +26,14 @@ export interface UseChatFormExpansionOptions extends CollapsedHeightHoldOptions 
 }
 
 /**
- * The chat form's expanded editor: entered by hand, or for a message put back after a
- * failed send, left once it is cleared or sent. On a phone it is a full-screen sheet
- * that slides from and back to the card (see sheetFrameAt).
+ * The chat form's expanded editor: entered by hand, or on a desktop once the message being
+ * written asks for it (see shouldExpandChatForm), kept while it has text, left once it is
+ * cleared or sent. Collapsing by hand holds until then too. On a phone it is a full-screen
+ * sheet that slides from and back to the card (see sheetFrameAt).
  */
 export function useChatFormExpansion(options: UseChatFormExpansionOptions) {
 	let isExpanded = $state(false);
+	let isCollapsedByUser = false;
 	let hadText = false;
 	let wasExpanded = false;
 	let isSheetMoving = $state(false);
@@ -72,22 +75,24 @@ export function useChatFormExpansion(options: UseChatFormExpansionOptions) {
 		untrack(reset);
 	});
 
-	/** Straight back to the small form, without the sheet's slide. */
+	/** Straight back to the small form, without the sheet's slide, free to expand again. */
 	function reset() {
+		isCollapsedByUser = false;
+
 		if (isSheetMoving) clearSheetAnimations();
 
 		isExpanded = false;
 	}
 
 	/**
-	 * Expands for the message as it stands, e.g. one put back after a send failed:
-	 * what the user writes never expands the form on its own. A phone keeps the small
-	 * form: the sheet switching in under the keyboard moves the text.
+	 * Expands for what the user writes or pastes, not for a draft restored on opening a
+	 * chat. A phone only expands by hand: the sheet switching in mid-typing moves the text
+	 * under the keyboard.
 	 */
-	function expandForMessage() {
-		if (!options.isEnabled() || isExpanded || isSheetMoving || deviceStore.isMobile) return;
+	function handleInput() {
+		if (!options.isEnabled() || isExpanded || isCollapsedByUser || deviceStore.isMobile) return;
 
-		isExpanded = true;
+		isExpanded = shouldExpandChatForm(options.getValue() ?? '');
 	}
 
 	$effect(() => {
@@ -281,6 +286,9 @@ export function useChatFormExpansion(options: UseChatFormExpansionOptions) {
 	function toggle() {
 		if (isSheetMoving) return;
 
+		// collapsing an empty form leaves the next message free to expand it again
+		isCollapsedByUser = isExpanded && !!(options.getValue() ?? '').trim();
+
 		if (isExpanded && animatesSheet()) {
 			void collapseSheet();
 
@@ -294,7 +302,7 @@ export function useChatFormExpansion(options: UseChatFormExpansionOptions) {
 	}
 
 	return {
-		expandForMessage,
+		handleInput,
 		get isBlurHeld() {
 			return isBlurHeld;
 		},

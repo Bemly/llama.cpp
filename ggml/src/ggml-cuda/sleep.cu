@@ -1,4 +1,3 @@
-#include "common-context.cuh"
 #include "sleep.cuh"
 
 #if !defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA)

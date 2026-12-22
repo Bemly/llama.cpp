@@ -1,6 +1,5 @@
 <script lang="ts">
 	import ModelsDiscoverListItem from './ModelsDiscoverList/ModelsDiscoverListItem.svelte';
-	import { DIVIDER_CLASS } from '@ggml-org/llama-ui/constants';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { Download } from '@lucide/svelte';
 	import { DialogConfirmDownload } from '#lib/components/app/dialogs/index.ts';
@@ -135,7 +134,7 @@
 {/snippet}
 
 <aside
-	class="w-md shrink-0 self-start border-r {DIVIDER_CLASS} bg-background overflow-y-auto pt-4 md:pr-4 h-full space-y-4"
+	class="w-md shrink-0 self-start border-r border-border/40 bg-background overflow-y-auto md:pr-4 h-full space-y-4"
 >
 	<ModelsDiscoverListSearch bind:value={searchQuery} onSearch={handleSearchInput} />
 
@@ -204,7 +203,7 @@
 	</div>
 </aside>
 
-<main class="overflow-y-auto pt-4">
+<main class="overflow-y-auto">
 	{#if selectedId}
 		<ModelsDiscoverDetailsContainer modelId={selectedId} />
 	{/if}

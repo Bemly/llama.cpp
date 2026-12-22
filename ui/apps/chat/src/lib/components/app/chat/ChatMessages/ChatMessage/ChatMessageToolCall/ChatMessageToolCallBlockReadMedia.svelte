@@ -2,7 +2,6 @@
 	import { parseReadMediaMeta } from './parsers/read-media';
 	import ToolCallBlock from './ToolCallBlock.svelte';
 	import ToolCallTitle from './ToolCallTitle.svelte';
-	import { ChatAttachmentsGalleryImage } from '#lib/components/app/index.ts';
 	import { ATTACHMENT_SAVED_REGEX } from '#lib/constants/agentic.constants.ts';
 	import { AttachmentType, MimeTypeAudio } from '#lib/enums/index.ts';
 	import type {
@@ -71,10 +70,11 @@
 				</div>
 			{:else}
 				<div class="mt-2">
-					<ChatAttachmentsGalleryImage
-						image={mediaAttachment}
-						imageClass="max-h-[60vh] max-w-full rounded-lg object-contain shadow-(--elevation-raised)"
-						name={readMediaMeta?.fileName}
+					<img
+						alt={readMediaMeta?.fileName ?? 'media'}
+						class="max-h-[60vh] max-w-full rounded-lg object-contain shadow-(--elevation-raised)"
+						loading="lazy"
+						src={mediaAttachment.base64Url}
 					/>
 				</div>
 			{/if}

@@ -64,18 +64,6 @@ kernel void kernel_mul_mm(
         tx = b0 + rem % bw;
     }
 
-    constexpr bool use_lut = is_same<S0, half>::value && is_same<block_q, block_f8_e4m3>::value;
-
-    const size_t smem_lut = FC_mul_mm_bc_out ? 8192 : (NR0*NK*sizeof(S0) + NR1*NK*sizeof(S1));
-    threadgroup half * lut = (threadgroup half *)(shmem + smem_lut);
-
-    if (use_lut) {
-        for (int i = tiitg; i < 256; i += 128) {
-            lut[i] = (half) f8_e4m3_to_fp32(i);
-        }
-        threadgroup_barrier(mem_flags::mem_threadgroup);
-    }
-
     const int im = tgpig.z;
     const int r0 = ty*NR0;
     const int r1 = tx*NR1;

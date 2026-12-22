@@ -1,30 +1,36 @@
 <script lang="ts">
-	// Time a loop of tool calls took, or since it started while it runs.
+	// Time since the task started, ticking once a second.
 
-	import { useNow } from '#lib/hooks/use-now.svelte.ts';
-	import { formatElapsedTime, formatPerformanceTime } from '#lib/utils/index.ts';
+	import { MS_PER_SECOND, SECONDS_PER_MINUTE } from '#lib/constants/index.ts';
+	import { formatPerformanceTime } from '#lib/utils/index.ts';
 
 	interface Props {
-		/** Loop start (ms since epoch). */
+		/** Task start (ms since epoch). */
 		startedAt: number;
-		/** Loop end (ms since epoch), or null while it runs. */
-		endedAt?: number | null;
 	}
 
-	let { endedAt = null, startedAt }: Props = $props();
+	let { startedAt }: Props = $props();
 
-	const now = useNow(() => endedAt === null);
+	let now = $state(Date.now());
 
+	$effect(() => {
+		const timer = setInterval(() => (now = Date.now()), MS_PER_SECOND);
+
+		return () => clearInterval(timer);
+	});
+
+	const elapsedMs = $derived(Math.max(0, now - startedAt));
+	// whole seconds while short, so the label does not flicker every tick
 	const label = $derived(
-		endedAt === null
-			? formatElapsedTime(now.current - startedAt)
-			: formatPerformanceTime(endedAt - startedAt)
+		elapsedMs < SECONDS_PER_MINUTE * MS_PER_SECOND
+			? `${Math.floor(elapsedMs / MS_PER_SECOND)}s`
+			: formatPerformanceTime(elapsedMs)
 	);
 </script>
 
 <span
-	class="text-body-sm font-normal text-muted-foreground tabular-nums"
-	title={endedAt === null ? 'Time since the loop started' : 'Time the loop took'}
+	class="text-caption font-normal text-muted-foreground tabular-nums"
+	title="Time since the task started"
 >
 	{label}
 </span>

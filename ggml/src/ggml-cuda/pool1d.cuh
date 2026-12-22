@@ -1,4 +1,4 @@
-#include "common-context.cuh"
+#include "common.cuh"
 
 #define CUDA_POOL1D_BLOCK_SIZE 256
 #define CUDA_POOL1D_ROW_MIN_IW 256

@@ -1,4 +1,4 @@
-import { getJpegOrientationFromDataUrl, isJpegMimeType } from '#lib/utils/jpeg-orientation.ts';
+import { getJpegOrientationFromDataURL, isJpegMimeType } from '#lib/utils/jpeg-orientation.ts';
 import { describe, expect, it } from 'vitest';
 
 // Builds the TIFF payload of an APP1 segment holding a single IFD0 entry
@@ -46,47 +46,47 @@ function buildJpegDataURL(tiff: number[] | null, prependApp0 = false): string {
 	return `data:image/jpeg;base64,${btoa(String.fromCharCode(...bytes))}`;
 }
 
-describe('getJpegOrientationFromDataUrl', () => {
+describe('getJpegOrientationFromDataURL', () => {
 	it('returns the orientation from a little endian EXIF block', () => {
-		expect(getJpegOrientationFromDataUrl(buildJpegDataURL(buildTiff(true, 0x0112, 6)))).toBe(6);
+		expect(getJpegOrientationFromDataURL(buildJpegDataURL(buildTiff(true, 0x0112, 6)))).toBe(6);
 	});
 
 	it('returns the orientation from a big endian EXIF block', () => {
-		expect(getJpegOrientationFromDataUrl(buildJpegDataURL(buildTiff(false, 0x0112, 8)))).toBe(8);
+		expect(getJpegOrientationFromDataURL(buildJpegDataURL(buildTiff(false, 0x0112, 8)))).toBe(8);
 	});
 
 	it('walks over a leading APP0 segment', () => {
-		expect(getJpegOrientationFromDataUrl(buildJpegDataURL(buildTiff(true, 0x0112, 3), true))).toBe(
+		expect(getJpegOrientationFromDataURL(buildJpegDataURL(buildTiff(true, 0x0112, 3), true))).toBe(
 			3
 		);
 	});
 
 	it('returns 1 when the EXIF block holds no orientation tag', () => {
-		expect(getJpegOrientationFromDataUrl(buildJpegDataURL(buildTiff(true, 0x0100, 6)))).toBe(1);
+		expect(getJpegOrientationFromDataURL(buildJpegDataURL(buildTiff(true, 0x0100, 6)))).toBe(1);
 	});
 
 	it('returns 1 when the orientation value is out of range', () => {
-		expect(getJpegOrientationFromDataUrl(buildJpegDataURL(buildTiff(true, 0x0112, 9)))).toBe(1);
+		expect(getJpegOrientationFromDataURL(buildJpegDataURL(buildTiff(true, 0x0112, 9)))).toBe(1);
 	});
 
 	it('returns 1 when the JPEG has no APP1 segment', () => {
-		expect(getJpegOrientationFromDataUrl(buildJpegDataURL(null, true))).toBe(1);
+		expect(getJpegOrientationFromDataURL(buildJpegDataURL(null, true))).toBe(1);
 	});
 
 	it('returns 1 for a payload that is not a JPEG', () => {
 		const png = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a));
 
-		expect(getJpegOrientationFromDataUrl(`data:image/png;base64,${png}`)).toBe(1);
+		expect(getJpegOrientationFromDataURL(`data:image/png;base64,${png}`)).toBe(1);
 	});
 
 	it('returns 1 for a truncated payload', () => {
 		const truncated = btoa(String.fromCharCode(0xff, 0xd8, 0xff));
 
-		expect(getJpegOrientationFromDataUrl(`data:image/jpeg;base64,${truncated}`)).toBe(1);
+		expect(getJpegOrientationFromDataURL(`data:image/jpeg;base64,${truncated}`)).toBe(1);
 	});
 
 	it('returns 1 for a malformed data URL', () => {
-		expect(getJpegOrientationFromDataUrl('not a data url')).toBe(1);
+		expect(getJpegOrientationFromDataURL('not a data url')).toBe(1);
 	});
 });
 

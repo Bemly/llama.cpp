@@ -15,7 +15,7 @@
 
 	const props = {
 		content: 'Also check the tests folder before you answer.',
-		onCancel: () => {},
+		onDelete: () => {},
 		onEdit: () => {},
 		onSendImmediately: () => {}
 	};

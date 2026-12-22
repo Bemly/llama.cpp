@@ -1,5 +1,6 @@
 <script lang="ts">
 	import * as AlertDialog from '@ggml-org/llama-ui/ui/alert-dialog';
+	import { FileX } from '@lucide/svelte';
 
 	interface Props {
 		open: boolean;
@@ -18,7 +19,11 @@
 <AlertDialog.Root onOpenChange={handleOpenChange} {open}>
 	<AlertDialog.Content>
 		<AlertDialog.Header>
-			<AlertDialog.Title>Empty Files Detected</AlertDialog.Title>
+			<AlertDialog.Title class="flex items-center gap-2">
+				<FileX class="size-icon-lg text-destructive" />
+
+				Empty Files Detected
+			</AlertDialog.Title>
 
 			<AlertDialog.Description>
 				The following files are empty and have been removed from your attachments:

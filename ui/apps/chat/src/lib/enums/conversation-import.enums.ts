@@ -7,10 +7,3 @@ export enum SessionRecordType {
 	MESSAGE = 'message',
 	SESSION = 'session'
 }
-
-/** What the Data settings tab exports. */
-export enum DataExportScope {
-	ALL = 'all',
-	CONVERSATIONS = 'conversations',
-	SETTINGS = 'settings'
-}

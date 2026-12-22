@@ -11,24 +11,20 @@ export { convertToWav, createAudioFile } from './audio-recording';
 
 // PDF processing utilities (pdfjs-dist with DOMMatrix)
 export {
-	convertPdfToText,
-	convertPdfToTextAndThumbnail,
-	convertPdfToImage,
-	isPdfMimeFile,
+	convertPDFToText,
+	convertPDFToImage,
+	isPdfFile as isPdfFileFromFile,
 	isApplicationMimeType
 } from './pdf-processing';
 
 // File conversion utilities (depends on pdf-processing)
 export { parseFilesToMessageExtras } from './convert-files-to-extra';
 
-// File upload processing utilities (depends on pdf-processing, image-to-png)
+// File upload processing utilities (depends on pdf-processing, svg-to-png, webp-to-png)
 export { processFilesToChatUploaded } from './process-uploaded-files';
 
-// Image to PNG utilities for SVG and WebP (Canvas/Image API)
-export {
-	imageBase64UrlToPngDataUrl,
-	isSvgFile,
-	isSvgMimeType,
-	isWebpFile,
-	isWebpMimeType
-} from './image-to-png';
+// SVG utilities (Canvas/Image API)
+export { svgBase64UrlToPngDataURL, isSvgFile, isSvgMimeType } from './svg-to-png';
+
+// WebP utilities (Canvas/Image API)
+export { webpBase64UrlToPngDataURL, isWebpFile, isWebpMimeType } from './webp-to-png';

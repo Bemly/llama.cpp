@@ -1,4 +1,5 @@
 import type {
+	ApiChatCompletionRequest,
 	ApiChatCompletionToolCall,
 	ApiChatMessageContentPart,
 	ApiChatMessageData
@@ -58,6 +59,14 @@ export type AgenticMessage =
 	  };
 
 export type AgenticAssistantMessage = Extract<AgenticMessage, { role: MessageRole.ASSISTANT }>;
+export type AgenticToolCallList = NonNullable<AgenticAssistantMessage['tool_calls']>;
+
+export type AgenticChatCompletionRequest = Omit<ApiChatCompletionRequest, 'messages'> & {
+	messages: AgenticMessage[];
+	stream: true;
+	tools?: ApiChatCompletionRequest['tools'];
+};
+
 /**
  * The tool call the loop is asking to run. The id names that exact call, so a
  * card can show what would run, not a same-named call sitting next to it.
@@ -92,8 +101,6 @@ export interface AgenticSession {
 	flowRootMessageId: string | null;
 	/** When the running flow started (ms since epoch); null when idle. */
 	startedAt: number | null;
-	/** When each call of the running flow started (ms since epoch), by tool call id. */
-	toolCallStartedAt: Record<string, number>;
 }
 
 /**
@@ -113,6 +120,8 @@ export interface AgenticFlowCallbacks {
 	onReasoningChunk?: (chunk: string) => void;
 	/** Tool calls being streamed (partial, accumulating) for the current turn */
 	onToolCallsStreaming?: (toolCalls: ApiChatCompletionToolCall[]) => void;
+	/** Attachments extracted from tool results */
+	onAttachments?: (messageId: string, extras: DatabaseMessageExtra[]) => void;
 	/** Model name detected from response */
 	onModel?: (model: string) => void;
 	onCompletionId?: (id: string) => void;
@@ -149,13 +158,6 @@ export interface AgenticFlowCallbacks {
 	onTimings?: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => void;
 	/** An agentic turn (LLM + tool execution) completed - intermediate timing update */
 	onTurnComplete?: (intermediateTimings: ChatMessageTimings) => void;
-	/**
-	 * Before each step of the run, with the last request's timings: resolve the messages the step
-	 * sends instead, e.g. once the conversation was compacted, or nothing to send them as they are.
-	 */
-	prepareTurn?: (
-		lastTimings: ChatMessageTimings | undefined
-	) => Promise<ApiChatMessageData[] | undefined>;
 }
 
 /**

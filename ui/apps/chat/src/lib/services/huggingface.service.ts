@@ -1,7 +1,8 @@
 import {
 	GGUF_KEY_HAS_AUDIO_ENCODER,
 	GGUF_KEY_HAS_VISION_ENCODER,
-	PATH_SEPARATOR
+	PATH_SEPARATOR,
+	SETTINGS_KEYS
 } from '#lib/constants/index.ts';
 import {
 	BYTE,
@@ -74,8 +75,8 @@ import {
 	YESTERDAY_LABEL
 } from '#lib/constants/index.ts';
 import { MODEL_ID, type ModelSidecar } from '#lib/constants/index.ts';
-import { FileMentionEntryType, HfModelSort, SidecarForm } from '#lib/enums/index.ts';
-import { isHuggingFaceHubOn } from '#lib/stores/huggingface.svelte.ts';
+import { HfEntryType, HfModelSort, SidecarForm } from '#lib/enums/index.ts';
+import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import type {
 	HfCatalogEntry,
 	HfMmprojEncoders,
@@ -720,7 +721,7 @@ export class HuggingFaceService {
 
 				const data = (await response.json()) as HfModelSibling[];
 
-				files.push(...data.filter((f) => f.type !== FileMentionEntryType.DIRECTORY));
+				files.push(...data.filter((f) => f.type !== HfEntryType.DIRECTORY));
 
 				url = HuggingFaceService.parseNextPageUrl(response.headers.get(HF_LINK_HEADER));
 			}
@@ -761,12 +762,12 @@ export class HuggingFaceService {
 
 	/**
 	 * True when the UI may read from the Hugging Face Hub API: model display data
-	 * (avatars, context length, chat template) and the Discover Models view, while
-	 * the Hub's MCP server is added and on. Without it, callers only see what the
-	 * server's /v1/models reports and the org avatars stay hidden.
+	 * (avatars, context length, chat template) and the Discover Models view. With
+	 * it off, callers only see what the server's /v1/models reports and the org
+	 * avatars stay hidden.
 	 */
 	static isEnabled(): boolean {
-		return isHuggingFaceHubOn();
+		return settingsStore.config[SETTINGS_KEYS.USE_HUGGING_FACE_HUB] ?? false;
 	}
 
 	/**

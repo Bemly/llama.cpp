@@ -10,6 +10,14 @@
     float, \
     float
 
+#define FA_TYPES_BF \
+    bfloat, \
+    bfloat, \
+    bfloat, \
+    float,  \
+    float,  \
+    half
+
 #define FA_TYPES_F32 \
     half,  \
     float, \
@@ -39,4 +47,5 @@ template [[host_name("kernel_flash_attn_ext_f32_dk512_dv512")]]  kernel flash_at
 template [[host_name("kernel_flash_attn_ext_f32_dk576_dv512")]]  kernel flash_attn_ext_t kernel_flash_attn_ext<FA_TYPES_F32, float4x4,   1, dequantize_f32,  float4x4,   1, dequantize_f32,  576, 512>;
 
 #undef FA_TYPES
+#undef FA_TYPES_BF
 #undef FA_TYPES_F32

@@ -5,13 +5,14 @@
 import type { EditorState, Range } from '@codemirror/state';
 import { Decoration, WidgetType } from '@codemirror/view';
 import { codeRanges } from '#lib/components/app/content/MarkdownEditor/markdown-syntax.ts';
-import { UI_DATA_ATTRS } from '#lib/constants/index.ts';
+import { SETTINGS_KEYS } from '#lib/constants/index.ts';
+import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 import { toolsStore } from '#lib/stores/tools.svelte.ts';
 import {
 	decodeFileLinkPath,
 	fileMentionLinkRe,
 	getMentionBadgeIconPaths,
-	getMentionBadgeTitle,
+	getMentionBadgeLabel,
 	MENTION_BADGE_CLASSNAME,
 	MENTION_BADGE_ICON_CLASSNAME,
 	MENTION_BADGE_SVG_ATTRIBUTES
@@ -21,7 +22,7 @@ const MENTION_RE = new RegExp(fileMentionLinkRe().source, 'g');
 
 class MentionBadgeWidget extends WidgetType {
 	readonly decodedPath: string;
-	readonly title: string;
+	readonly label: string;
 
 	constructor(
 		readonly name: string,
@@ -29,19 +30,23 @@ class MentionBadgeWidget extends WidgetType {
 	) {
 		super();
 		this.decodedPath = decodeFileLinkPath(path);
-		this.title = getMentionBadgeTitle(this.decodedPath, toolsStore.serverHome);
+		this.label = getMentionBadgeLabel(
+			name,
+			this.decodedPath,
+			settingsStore.getConfig(SETTINGS_KEYS.SHOW_FULL_PATH_IN_MENTIONS),
+			toolsStore.serverHome
+		);
 	}
 
-	// the hover text follows the server's home, so a changed home redraws the badge
+	// the label follows the mention settings, so a changed setting redraws the badge
 	eq(other: MentionBadgeWidget) {
-		return other.path === this.path && other.title === this.title;
+		return other.path === this.path && other.label === this.label;
 	}
 
 	toDOM() {
 		const badge = document.createElement('span');
 
-		badge.title = this.title;
-		badge.setAttribute(UI_DATA_ATTRS.MENTION_PATH, this.decodedPath);
+		badge.title = this.decodedPath;
 		badge.className = `${MENTION_BADGE_CLASSNAME} align-middle`;
 
 		const svg = document.createElementNS(MENTION_BADGE_SVG_ATTRIBUTES['xmlns'], 'svg');
@@ -64,7 +69,7 @@ class MentionBadgeWidget extends WidgetType {
 		const label = document.createElement('span');
 
 		label.classList.add('shrink-0', 'truncate');
-		label.textContent = this.name;
+		label.textContent = this.label;
 
 		badge.append(svg, label);
 

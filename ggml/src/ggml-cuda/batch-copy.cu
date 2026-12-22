@@ -1,9 +1,7 @@
 #include "batch-copy.cuh"
-#include "common-context.cuh"
-#include "common-math.cuh"
+#include "common.cuh"
 #include "ggml-cpp.h"
 
-#include <algorithm>
 #include <climits>
 
 #if !defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA)

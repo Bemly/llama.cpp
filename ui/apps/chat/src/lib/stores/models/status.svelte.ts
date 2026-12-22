@@ -28,7 +28,7 @@ import type {
 	ApiModelsSseDownloadFailedData,
 	ApiModelsSseDownloadProgressData,
 	ModelDownloadEntry,
-	ModelDownloadFilesProgress
+	ModelDownloadProgress
 } from '#lib/types/index.ts';
 import type { ModelSidecarBadge } from '#lib/types/models.js';
 import { repoOf } from '#lib/utils/model-names.ts';
@@ -88,13 +88,13 @@ function downloadTarget(repoWithTag: string): { model: string; sidecar: ModelSid
 }
 
 /** Zeroed progress, used until the first feed record reports real counts. */
-function emptyDownloadProgress(): ModelDownloadFilesProgress {
+function emptyDownloadProgress(): ModelDownloadProgress {
 	return { downloadedBytes: 0, files: {}, totalBytes: 0 };
 }
 
 export class ModelStatusManager {
 	/** In-flight downloads by model, with their aggregated progress. */
-	private downloadProgress = new SvelteMap<string, ModelDownloadFilesProgress>();
+	private downloadProgress = new SvelteMap<string, ModelDownloadProgress>();
 	/** Sidecar kinds each in-flight or paused download pulls with its model. */
 	private downloadSidecars = new SvelteMap<string, ModelSidecar[]>();
 	/**
@@ -157,7 +157,7 @@ export class ModelStatusManager {
 	private loadingStates = new SvelteMap<string, boolean>();
 	private loadProgress = new SvelteMap<string, ModelLoadProgress>();
 	/** Paused downloads with their last reported progress, or null when none arrived before the pause. */
-	private pausedDownloads = new SvelteMap<string, ModelDownloadFilesProgress | null>();
+	private pausedDownloads = new SvelteMap<string, ModelDownloadProgress | null>();
 	/** Models with a download POST in flight, so a second click cannot post again. */
 	private pendingDownloads = new SvelteSet<string>();
 	/**
@@ -415,7 +415,7 @@ export class ModelStatusManager {
 		return [...inFlight, ...paused];
 	}
 
-	getDownloadProgress(repoWithTag: string): ModelDownloadFilesProgress | null {
+	getDownloadProgress(repoWithTag: string): ModelDownloadProgress | null {
 		return this.isDownloadInProgress(repoWithTag)
 			? (this.downloadProgress.get(downloadTarget(repoWithTag).model) ?? null)
 			: null;
@@ -448,7 +448,7 @@ export class ModelStatusManager {
 		return this.loadProgress.get(modelId) ?? null;
 	}
 
-	getPausedDownloadProgress(repoWithTag: string): ModelDownloadFilesProgress | null {
+	getPausedDownloadProgress(repoWithTag: string): ModelDownloadProgress | null {
 		return this.isDownloadPaused(repoWithTag)
 			? (this.pausedDownloads.get(downloadTarget(repoWithTag).model) ?? null)
 			: null;
@@ -775,13 +775,6 @@ export class ModelStatusManager {
 			this.loadProgress.delete(model);
 		}
 
-		// an instance killed while it downloads its files never sends the download result
-		if (status === ServerModelStatus.UNLOADED) {
-			this.downloadProgress.delete(model);
-			// the listing of a loaded model carries the context the server picked for it
-			void this.host.fetchRouterModels();
-		}
-
 		if (status === ServerModelStatus.LOADED) {
 			void this.host.props.updateModelModalities(model);
 		}
@@ -873,10 +866,7 @@ export class ModelStatusManager {
 		await ModelsService.watchModelEvents(signal, (event) => this.applyStatusEvent(event));
 	}
 
-	private setPausedDownload(
-		repoWithTag: string,
-		progress: ModelDownloadFilesProgress | null
-	): void {
+	private setPausedDownload(repoWithTag: string, progress: ModelDownloadProgress | null): void {
 		this.pausedDownloads.set(repoWithTag, progress);
 	}
 

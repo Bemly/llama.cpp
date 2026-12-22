@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 from .base import MmprojModel, ModelBase, gguf
 
 
-@ModelBase.register("LlavaOnevision2ForConditionalGeneration", "MageVLForConditionalGeneration")
+@ModelBase.register("LlavaOnevision2ForConditionalGeneration")
 @ModelBase.example("microsoft/Mage-VL-Cowork")
 class MageVLVisionModel(MmprojModel):
     # a rope pair uses 2 different angles: the graph runs 2 ropes on heads permuted to [evens | odds]
@@ -51,15 +51,12 @@ class MageVLVisionModel(MmprojModel):
 
     @classmethod
     def filter_tensors(cls, item: tuple[str, Callable[[], Tensor]]) -> tuple[str, Callable[[], Tensor]] | None:
-        name, gen = item
-
-        # base Mage-VL prefixes the vision tensors with "model."
-        name = name.removeprefix("model.")
+        name, _ = item
 
         if not name.startswith("visual."):
             return None
 
-        return super().filter_tensors((name, gen))
+        return super().filter_tensors(item)
 
     def generate_extra_tensors(self) -> Iterable[tuple[str, Tensor]]:
         # ggml uses theta = pos / rope_freqs

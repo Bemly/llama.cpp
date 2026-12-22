@@ -7,21 +7,11 @@
 		expandable?: boolean;
 		/** The message the form starts with, as a restored draft would be. */
 		initialValue?: string;
-		/** A reply is streaming: the form offers stop in place of send. */
-		isLoading?: boolean;
-		onStop?: () => void;
 		onSubmit?: () => void;
-		systemMode?: boolean;
+		singleRow?: boolean;
 	}
 
-	let {
-		expandable = false,
-		initialValue = '',
-		isLoading = false,
-		onStop,
-		onSubmit,
-		systemMode = false
-	}: Props = $props();
+	let { expandable = false, initialValue = '', onSubmit, singleRow = false }: Props = $props();
 
 	let value = $state(untrack(() => initialValue));
 	let form: ChatForm | undefined = $state();
@@ -32,5 +22,5 @@
 </script>
 
 <Tooltip.Provider>
-	<ChatForm bind:this={form} bind:value {expandable} {isLoading} {onStop} {onSubmit} {systemMode} />
+	<ChatForm bind:this={form} bind:value {expandable} {onSubmit} {singleRow} />
 </Tooltip.Provider>

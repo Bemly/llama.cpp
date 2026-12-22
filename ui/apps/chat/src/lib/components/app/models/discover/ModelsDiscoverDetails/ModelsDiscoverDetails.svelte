@@ -23,19 +23,9 @@
 		loading?: boolean;
 		/** Error message when loading failed. */
 		error?: string | null;
-		/** Leaner pane for a narrow host such as Search: no Hugging Face link, no description. */
-		compact?: boolean;
 	}
 
-	let {
-		compact = false,
-		details,
-		error = null,
-		files,
-		loading = false,
-		modelId,
-		readme
-	}: Props = $props();
+	let { details, error = null, files, loading = false, modelId, readme }: Props = $props();
 
 	let gguf = $derived(details?.gguf);
 	let baseModels = $derived(HuggingFaceService.getBaseModels(details));
@@ -87,7 +77,7 @@
 </script>
 
 {#if loading}
-	<ModelsDiscoverDetailsSkeleton {compact} />
+	<ModelsDiscoverDetailsSkeleton />
 {:else if error}
 	<div class="flex h-full items-center justify-center py-20">
 		<p class="text-body-sm text-destructive">{error}</p>
@@ -96,7 +86,6 @@
 	<div class="@container space-y-6 p-6 pr-0">
 		<ModelsDiscoverDetailsHeader
 			{baseModels}
-			{compact}
 			{details}
 			{gguf}
 			{hasReasoning}

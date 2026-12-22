@@ -5,16 +5,14 @@
 
 	interface Props {
 		currentModel: string | null;
-		favorites?: ModelItem[];
 		groups: GroupedModelOptions;
 		loaded?: ModelItem[];
-		onSelect?: (modelId: string) => void;
 	}
 
-	let { currentModel, favorites = [], groups, loaded = [], onSelect = () => {} }: Props = $props();
+	let { currentModel, groups, loaded = [] }: Props = $props();
 </script>
 
 <!-- The rows mount tooltips, which need the provider +layout.svelte supplies. -->
 <Tooltip.Provider>
-	<ModelsSelectorList activeId={null} {currentModel} {favorites} {groups} {loaded} {onSelect} />
+	<ModelsSelectorList activeId={null} {currentModel} {groups} {loaded} onSelect={() => {}} />
 </Tooltip.Provider>

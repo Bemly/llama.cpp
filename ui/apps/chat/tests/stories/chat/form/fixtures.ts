@@ -10,14 +10,13 @@ import {
 	MimeTypeText,
 	ReasoningEffort,
 	ServerRole,
-	ServerToolType,
-	SpecialFileType
+	SpecialFileType,
+	ToolSource
 } from '#lib/enums/index.ts';
-import { mcpStore } from '#lib/extensions/mcp/stores/index.svelte.ts';
-import type { MCPPromptInfo, MCPResourceInfo } from '#lib/extensions/mcp/types.ts';
 import { ToolsService } from '#lib/services/tools.service.ts';
 import {
 	conversationsStore,
+	mcpStore,
 	modelsStore,
 	serverStore,
 	settingsStore,
@@ -29,6 +28,8 @@ import type {
 	DatabaseMessage,
 	FileMentionEntry,
 	GlobEntry,
+	MCPPromptInfo,
+	MCPResourceInfo,
 	MCPServerSettingsEntry,
 	ServerToolInfo
 } from '#lib/types/index.ts';
@@ -147,11 +148,10 @@ export const mcpResources: MCPResourceInfo[] = [
 
 export const chatCommands: ChatFormCommand[] = [
 	{
+		action: ChatFormCommandAction.PROMPT,
 		description: 'Insert an MCP prompt',
 		disabled: false,
-		name: 'prompt',
-		run: () => {},
-		takesArgument: true
+		name: 'prompt'
 	},
 	{
 		action: ChatFormCommandAction.CWD,
@@ -168,7 +168,7 @@ export const chatCommands: ChatFormCommand[] = [
 	},
 	{
 		action: ChatFormCommandAction.COMPACT,
-		description: 'Summarize to free up context',
+		description: 'Summarize the conversation to free up context',
 		disabled: true,
 		keywords: ['summarize', 'context'],
 		name: 'compact'
@@ -209,7 +209,7 @@ export const cwdServerTools: ServerToolInfo[] = [
 	display_name: tool,
 	permissions: { write: false },
 	tool,
-	type: ServerToolType.SERVER,
+	type: ToolSource.SERVER,
 	uses_cwd: true
 }));
 

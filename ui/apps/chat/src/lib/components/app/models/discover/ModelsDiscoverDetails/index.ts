@@ -28,6 +28,9 @@ export { default as ModelsDiscoverDetailsReadme } from './ModelsDiscoverDetailsR
 /** Metadata chips: size, context, architecture, license, chat template. */
 export { default as ModelsDiscoverDetailsMetadata } from './ModelsDiscoverDetailsMetadata.svelte';
 
+/** One label | value chip of the metadata row. */
+export { default as ModelsDiscoverDetailsMetadataItem } from './ModelsDiscoverDetailsMetadataItem.svelte';
+
 /** Chat template in a scrollable dialog with a copy button. */
 export { default as ModelsDiscoverChatTemplateDialog } from './ModelsDiscoverChatTemplateDialog.svelte';
 

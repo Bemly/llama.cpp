@@ -9,8 +9,8 @@ import { API_TOOLS, HEADERS, HOME_TILDE, SEARCH } from '#lib/constants/index.ts'
 import { BuiltInTool, GlobSearchType, ToolResponseField } from '#lib/enums/index.ts';
 import type { GlobEntry, ServerToolInfo, ToolExecutionResult } from '#lib/types/index.ts';
 import { getJsonHeaders } from '#lib/utils/api-headers.ts';
+import { withBase } from '#lib/utils/base-path.ts';
 import { apiFetch, buildCaseInsensitiveGlob, joinPath, lastPathSegment } from '#lib/utils/index.ts';
-import { serverUrl } from '#lib/utils/server-config.ts';
 import { parseSseJsonStream, type SseJsonEvent } from '#lib/utils/sse.ts';
 
 export class ToolsService {
@@ -20,20 +20,16 @@ export class ToolsService {
 	 * @param cwd - Working directory for the tool call, sent as the
 	 * x-tool-cwd request header. The server resolves relative paths
 	 * against it; the model cannot override it.
-	 * @param conversationId - The conversation the call belongs to, sent as the
-	 * X-Conversation-Id header: a command it starts can then move to the
-	 * background as a task of that conversation.
 	 */
 	static async executeTool(
 		toolName: string,
 		params: Record<string, unknown>,
 		signal?: AbortSignal,
-		cwd?: string,
-		conversationId?: string
+		cwd?: string
 	): Promise<ToolExecutionResult> {
 		const result = await apiFetch<Record<string, unknown>>(API_TOOLS.EXECUTE, {
 			body: JSON.stringify({ params, tool: toolName }),
-			headers: toolHeaders(cwd, conversationId),
+			headers: cwd ? { [HEADERS.X_TOOL_CWD_HEADER]: cwd } : undefined,
 			method: 'POST',
 			signal
 		});
@@ -135,11 +131,13 @@ export class ToolsService {
 		toolName: string,
 		params: Record<string, unknown>,
 		signal?: AbortSignal,
-		cwd?: string,
-		conversationId?: string
+		cwd?: string
 	): AsyncGenerator<ToolStreamEvent> {
-		const headers = { ...getJsonHeaders(), ...toolHeaders(cwd, conversationId) };
-		const response = await fetch(serverUrl(API_TOOLS.EXECUTE), {
+		const headers = getJsonHeaders();
+
+		if (cwd) headers[HEADERS.X_TOOL_CWD_HEADER] = cwd;
+
+		const response = await fetch(withBase(API_TOOLS.EXECUTE), {
 			body: JSON.stringify({ params, stream: true, tool: toolName }),
 			headers,
 			method: 'POST',
@@ -161,11 +159,7 @@ export class ToolsService {
 
 			const event = next.value.data;
 
-			if (event.exec_id !== undefined) {
-				yield { chunk: null, done: false, execId: event.exec_id };
-			}
-
-			if (event.chunk) {
+			if (event.chunk !== undefined) {
 				yield { chunk: event.chunk, done: false };
 			}
 
@@ -188,8 +182,6 @@ export interface ToolStreamEvent {
 	chunk: string | null;
 	done: boolean;
 	error?: string;
-	/** The server's id of the command an `exec_shell_command` call runs, sent first */
-	execId?: number;
 }
 
 /** Wire shape of one SSE event from `POST /tools?stream=true`. */
@@ -197,18 +189,6 @@ interface ToolServerEvent {
 	chunk?: string;
 	done?: boolean;
 	error?: string;
-	exec_id?: number;
-}
-
-/** The headers that tell the server where a tool call runs and which conversation it is for */
-function toolHeaders(cwd?: string, conversationId?: string): Record<string, string> {
-	const headers: Record<string, string> = {};
-
-	if (cwd) headers[HEADERS.X_TOOL_CWD_HEADER] = cwd;
-
-	if (conversationId) headers[HEADERS.X_CONVERSATION_ID_HEADER] = conversationId;
-
-	return headers;
 }
 
 async function formatNonOkResponse(response: Response): Promise<string> {

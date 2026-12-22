@@ -2,14 +2,18 @@
 	import {
 		ChatAttachmentsListItem,
 		DialogChatAttachmentsPreview,
+		DialogMcpResourcePreview,
 		ScrollCarousel
 	} from '#lib/components/app/index.ts';
-	import { UI_DATA_ATTRS } from '#lib/constants/index.ts';
 	import { ScrollCarouselVariant } from '#lib/enums/index.ts';
-	import { extensions, findAttachmentRenderer } from '#lib/extensions/index.ts';
 	import { mediaGalleryStore } from '#lib/stores/index.ts';
-	import { getAttachmentDisplayItems, isMediaExtra } from '#lib/utils/index.ts';
-	import type { Snippet } from 'svelte';
+	import type { DatabaseMessageExtraMcpResource } from '#lib/types/index.ts';
+	import {
+		getAttachmentDisplayItems,
+		isMcpPrompt,
+		isMcpResource,
+		isMediaExtra
+	} from '#lib/utils/index.ts';
 
 	interface Props {
 		class?: string;
@@ -30,8 +34,6 @@
 		activeModelId?: string;
 		/** A message's attachments: media opens the conversation's slideshow at it */
 		conversationGallery?: boolean;
-		/** Rendered before the attachments, e.g. the chat form's system message */
-		leading?: Snippet;
 	}
 
 	let {
@@ -43,7 +45,6 @@
 		imageClass = '',
 		imageHeight = 'h-24',
 		imageWidth = 'w-auto',
-		leading,
 		limitToSingleRow = false,
 		onFileRemove,
 		readonly = false,
@@ -52,6 +53,8 @@
 	}: Props = $props();
 
 	let carouselRef: ScrollCarousel | undefined = $state();
+	let mcpResourcePreviewOpen = $state(false);
+	let mcpResourcePreviewExtra = $state<DatabaseMessageExtraMcpResource | null>(null);
 	let previewFocusIndex = $state(0);
 	let viewAllDialogOpen = $state(false);
 
@@ -67,13 +70,17 @@
 			return;
 		}
 
-		// items an extension draws stay out of the built-in preview, so they do not count
-		const renderers = extensions.contributions('attachmentRenderers');
-		const previewItems = displayItems.filter((i) => !findAttachmentRenderer(renderers, i));
-		const index = previewItems.findIndex((i) => i.id === item.id);
+		// Find the index of the clicked item among non-MCP attachments
+		const nonMcpItems = displayItems.filter((i) => !isMcpPrompt(i) && !isMcpResource(i));
+		const index = nonMcpItems.findIndex((i) => i.id === item.id);
 
 		previewFocusIndex = index >= 0 ? index : 0;
 		viewAllDialogOpen = true;
+	}
+
+	function openMcpResourcePreview(extra: DatabaseMessageExtraMcpResource) {
+		mcpResourcePreviewExtra = extra;
+		mcpResourcePreviewOpen = true;
 	}
 
 	$effect(() => {
@@ -84,49 +91,29 @@
 </script>
 
 {#snippet attachmentitem(item: ChatAttachmentDisplayItem)}
-	<!-- no box of its own: it marks the item, and the file a mention attached, for the chat form -->
-	<div
-		class="contents"
-		{...{
-			[UI_DATA_ATTRS.ATTACHMENT]: '',
-			[UI_DATA_ATTRS.MENTION_PATH]: item.uploadedFile?.mentionPath
-		}}
-	>
-		<ChatAttachmentsListItem
-			{imageClass}
-			{imageHeight}
-			{imageWidth}
-			{item}
-			{limitToSingleRow}
-			{onFileRemove}
-			onPreview={(i: ChatAttachmentDisplayItem, event?: MouseEvent) => openPreview(i, event)}
-			{readonly}
-		/>
-	</div>
+	<ChatAttachmentsListItem
+		{imageClass}
+		{imageHeight}
+		{imageWidth}
+		{item}
+		{limitToSingleRow}
+		{onFileRemove}
+		onMcpResourcePreview={openMcpResourcePreview}
+		onPreview={(i: ChatAttachmentDisplayItem, event?: MouseEvent) => openPreview(i, event)}
+		{readonly}
+	/>
 {/snippet}
 
-{#if displayItems.length > 0 || leading}
+{#if displayItems.length > 0}
 	<div class={className} {style}>
 		{#if limitToSingleRow}
-			<!-- the padding gives the chips' ring and shadow room inside the scroll box; the negative margin keeps the row in place -->
-			<!-- the row holds the side inset: each item is the only child of its `contents` wrapper, so `first:`/`last:` would match every one -->
-			<ScrollCarousel
-				bind:this={carouselRef}
-				containerClass="-mb-5 -mt-1 pb-5 pt-1"
-				gapSize="2"
-				innerClass="px-4"
-				variant={ScrollCarouselVariant.CENTER}
-			>
-				{@render leading?.()}
-
+			<ScrollCarousel bind:this={carouselRef} variant={ScrollCarouselVariant.CENTER}>
 				{#each displayItems as item (item.id)}
 					{@render attachmentitem(item)}
 				{/each}
 			</ScrollCarousel>
 		{:else}
 			<div class="flex flex-wrap items-start justify-end gap-3">
-				{@render leading?.()}
-
 				{#each displayItems as item (item.id)}
 					{@render attachmentitem(item)}
 				{/each}
@@ -142,3 +129,7 @@
 	{previewFocusIndex}
 	{uploadedFiles}
 />
+
+{#if mcpResourcePreviewExtra}
+	<DialogMcpResourcePreview bind:open={mcpResourcePreviewOpen} extra={mcpResourcePreviewExtra} />
+{/if}

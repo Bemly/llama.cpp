@@ -1,9 +1,5 @@
-import type {
-	BackgroundTasksServerEvent,
-	BackgroundTaskStatus,
-	ServerToolType,
-	ToolSource
-} from '#lib/enums/index.ts';
+import type { OpenAIToolDefinition } from './mcp';
+import type { ToolCallSummaryKind, ToolSource } from '#lib/enums/index.ts';
 import type { Component } from 'svelte';
 
 /**
@@ -17,11 +13,11 @@ export interface ToolUiEntry {
 
 export interface ToolEntry {
 	source: ToolSource;
-	/** For a tool listed under a group, the group's display name (an MCP server's label) */
+	/** For MCP tools, the server display name (used for UI grouping) */
 	serverName?: string;
-	/** For a tool listed under a group, the group's id (an MCP server's id), part of the keys */
+	/** For MCP tools, the server ID (used for permission keys) */
 	serverId?: string;
-	/** Stable selection identity: <source>:name, or <source>-<serverId>:name under a group */
+	/** Stable selection identity: server:name, mcp-<serverId>:name, mcp:name, custom:name */
 	key: string;
 	definition: OpenAIToolDefinition;
 }
@@ -31,7 +27,7 @@ export interface ToolGroup {
 	/** Stable identity for keyed rendering and toggles, unique per group */
 	key: string;
 	label: string;
-	/** For a group a tool provider lists, its id (an MCP server's id); unset for a category group */
+	/** For MCP groups, the server ID */
 	serverId?: string;
 	tools: ToolEntry[];
 }
@@ -86,77 +82,31 @@ export interface EditFileTitleMeta {
 	errorMessage?: string;
 }
 
-/**
- * A command llama-server keeps running for one conversation after the tool call
- * that started it returned, as its routes answer it (`tools/server/README-dev.md`).
- * The server owns the list; Llama Chat only reads it.
- */
-export interface BackgroundTask {
-	/** the server's id of the command: the call that started it and the task it became share it */
-	id: number;
-	command: string;
-	/** the model's description of the call, may be empty */
-	description: string;
-	/** the working directory the command runs in */
-	cwd: string;
-	/** unix seconds */
-	started_at: number;
-	status: BackgroundTaskStatus;
+/** How a tool call reads in the chat trace; see TOOL_CALL_PHRASING. */
+export interface ToolCallPhrasing {
+	/** Verb once the call is done, e.g. "Read". */
+	past: string;
+	/** Verb while the call runs, e.g. "Reading". */
+	present: string;
+	/** Words after the verb when the call has no target, e.g. "a file". */
+	object: string;
+	/** Words between the verb and the target, e.g. "for". */
+	targetObject?: string;
+	/** Show the target in quotes, for search terms. */
+	quoteTarget?: boolean;
+	summary: ToolCallSummaryKind;
 }
 
-/** One read of `GET /tools/tasks/output`: the task, and what it printed since the offset asked */
-export interface BackgroundTaskOutput extends BackgroundTask {
-	output: string;
-	/** where the read after this one starts */
-	next: number;
-	/** bytes the server dropped between the offset asked and where `output` starts */
-	skipped?: number;
-}
-
-/** What the chat has read of a task's output, so a re-read only asks for the new bytes */
-export interface BackgroundTaskLog {
-	text: string;
-	/** the offset the next read starts at */
-	offset: number;
-	/** what was dropped from the front, so the text does not start at the beginning */
-	skipped: number;
-}
-
-/** One event of `GET /tools/tasks/events` */
-export type BackgroundTasksEvent =
-	/** the conversation's tasks right now, sent first */
-	| { event: BackgroundTasksServerEvent.SNAPSHOT; tasks: BackgroundTask[] }
-	| {
-			event: BackgroundTasksServerEvent.TASK_EXITED | BackgroundTasksServerEvent.TASK_STARTED;
-			task: BackgroundTask;
-	  }
-	/** a task printed: the offset its output reaches now */
-	| { event: BackgroundTasksServerEvent.TASK_OUTPUT; id: number; offset: number };
-
-export interface OpenAIToolDefinition {
-	type: 'function';
-	function: {
-		name: string;
-		description?: string;
-		parameters: Record<string, unknown>;
-	};
-}
-
-export interface ServerToolInfo {
-	display_name: string;
-	/** The MCP server llama-server runs the tool from, for a tool of type `mcp`; missing on older servers. */
-	mcp_server?: string;
-	tool: string;
-	type: ServerToolType;
-	permissions: {
-		write: boolean;
-	};
-	uses_cwd: boolean;
-	definition: OpenAIToolDefinition;
-}
-
-/** What running a tool gives the model: its text, and whether it failed. */
-export interface ToolExecutionResult {
-	content: string;
-	isError: boolean;
+/** A tool call as one plain sentence: label, then an optional target. */
+export interface ToolCallDescription {
+	/** Verb and object, e.g. "Read a file" or "Searched for". */
+	label: string;
+	/** What the call acted on, e.g. a file name or a search term. */
+	target?: string;
+	quoted: boolean;
+	summary: ToolCallSummaryKind;
+	/** How many things the call counts as in the group summary. */
+	count: number;
+	/** True when the label is the model's own description of the call. */
+	described?: boolean;
 }

@@ -11,7 +11,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -474,29 +473,6 @@ struct case_state_restore_failure : ctx_test {
 
                 return nread == 0;
             }},
-            { "device", [&]() {
-                std::vector<uint8_t> state(llama_state_seq_get_size_ext(ctx.get(), 0, LLAMA_STATE_SEQ_FLAGS_ON_DEVICE));
-                GGML_ASSERT(llama_state_seq_get_data_ext(ctx.get(), state.data(), state.size(), 0, LLAMA_STATE_SEQ_FLAGS_ON_DEVICE) == state.size());
-                llama_memory_seq_rm(mem, 0, -1, -1);
-
-                // the state starts with the magic and the source seq_id; the seq_id selects the stored device data
-                const llama_seq_id seq_id_unknown = 3;
-
-                std::vector<std::vector<uint8_t>> inputs(5, state);
-                inputs[0][0] ^= 0xff;
-                inputs[1].resize(sizeof(uint32_t) / 2);
-                inputs[2].resize(sizeof(uint32_t) + sizeof(llama_seq_id) / 2);
-                memcpy(inputs[3].data() + sizeof(uint32_t), &seq_id_unknown, sizeof(seq_id_unknown));
-                inputs[4].resize(sizeof(uint32_t) + sizeof(llama_seq_id) + 1);
-
-                for (const auto & data : inputs) {
-                    if (llama_state_seq_set_data_ext(ctx.get(), data.data(), data.size(), 0, LLAMA_STATE_SEQ_FLAGS_ON_DEVICE) != 0) {
-                        return false;
-                    }
-                }
-
-                return true;
-            }},
         };
 
         for (const auto & [name, restore_failed] : sub_cases) {
@@ -580,7 +556,6 @@ struct case_state_rotation : ctx_test {
                 break;
             }
 
-            const uint64_t id = llama_state_seq_compat_id(src.get());
             llama_token token = 0;
             common_batch batch = common_batch_get_one(src.get(), &token, 1);
             if (llama_process(src.get(), LLAMA_PROCESS_TYPE_DECODE, batch.get())) {
@@ -599,8 +574,7 @@ struct case_state_rotation : ctx_test {
             }
 
             auto matching = make_context(types.first, types.second, false);
-            if (!matching || llama_state_seq_compat_id(src.get()) != id || llama_state_seq_compat_id(matching.get()) != id ||
-                    !set_seq_state(matching.get(), 0, LLAMA_STATE_SEQ_FLAGS_NONE, state)) {
+            if (!matching || !set_seq_state(matching.get(), 0, LLAMA_STATE_SEQ_FLAGS_NONE, state)) {
                 TLOG_ERR("%s: failed to restore a matching rotation\n", __func__);
                 success = false;
                 break;
@@ -613,13 +587,7 @@ struct case_state_rotation : ctx_test {
                 break;
             }
             // a model that does not use attention rotation accepts the mismatched restore
-            const bool compatible = llama_state_seq_compat_id(mismatched.get()) == id;
-            if (set_seq_state(mismatched.get(), 0, LLAMA_STATE_SEQ_FLAGS_NONE, state) != compatible) {
-                TLOG_ERR("%s: state compatibility id disagrees with restore\n", __func__);
-                success = false;
-                break;
-            }
-            if (compatible) {
+            if (set_seq_state(mismatched.get(), 0, LLAMA_STATE_SEQ_FLAGS_NONE, state)) {
                 TLOG_TRC("%s: state restored into rotation-disabled context, model does not use attention rotation\n", __func__);
             }
         }

@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { ServerErrorSplash } from '#lib/components/app/index.ts';
-	import { APP_NAME, HTTP_STATUS, ROUTES } from '#lib/constants/index.ts';
-	import { goto } from '#lib/utils/navigation.ts';
-	import { resolve } from '$app/paths';
+	import { APP_NAME, ROUTES } from '#lib/constants/index.ts';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 
 	let error = $derived(page.error);
@@ -10,8 +9,8 @@
 
 	// Check if this is an API key related error
 	let isApiKeyError = $derived(
-		status === HTTP_STATUS.UNAUTHORIZED ||
-			status === HTTP_STATUS.FORBIDDEN ||
+		status === 401 ||
+			status === 403 ||
 			error?.message?.toLowerCase().includes('access denied') ||
 			error?.message?.toLowerCase().includes('unauthorized') ||
 			error?.message?.toLowerCase().includes('invalid api key')
@@ -19,7 +18,7 @@
 
 	function handleRetry() {
 		// Navigate back to home page after successful API key validation
-		goto(resolve(ROUTES.START));
+		goto(ROUTES.START);
 	}
 </script>
 
@@ -66,7 +65,7 @@
 
 			<button
 				class="rounded-md bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90"
-				onclick={() => goto(resolve(ROUTES.START))}
+				onclick={() => goto(ROUTES.START)}
 			>
 				Go Home
 			</button>

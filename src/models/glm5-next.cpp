@@ -183,51 +183,6 @@ void llama_model_glm5_next::load_arch_tensors(llama_model_loader & ml) {
     }
 }
 
-llama_memory_i * llama_model_glm5_next::create_memory(const llama_memory_params & params, const llama_cparams & cparams) const {
-    // KDA layers are recurrent, the DSA layers use a K-only MLA cache plus an indexer cache.
-    // The NextN block is never attended by the trunk graph
-    llama_memory_hybrid_idx::layer_filter_cb filter_attn = [&](uint32_t il) {
-        return il < hparams.n_layer() && !hparams.is_recr(il);
-    };
-    llama_memory_hybrid_idx::layer_filter_cb filter_idx = [&](uint32_t il) {
-        return il < hparams.n_layer() && !hparams.is_recr(il) && hparams.is_indexer_full(il);
-    };
-    llama_memory_hybrid_idx::layer_filter_cb filter_recr = [&](uint32_t il) {
-        return il < hparams.n_layer() && hparams.is_recr(il);
-    };
-
-    // the draft head is a single DSA layer
-    if (params.ctx_type == LLAMA_CONTEXT_TYPE_MTP) {
-        if (hparams.n_layer_nextn == 0) {
-            throw std::runtime_error("GLM5-Next MTP requires the NextN block, convert without --no-mtp");
-        }
-        filter_attn = [&](uint32_t il) { return il >= hparams.n_layer(); };
-        filter_idx  = [&](uint32_t il) { return il >= hparams.n_layer(); };
-        filter_recr = [&](uint32_t)    { return false; };
-    }
-
-    return new llama_memory_hybrid_idx(
-        /* model             */ *this,
-        /* no_alloc          */ params.no_alloc,
-        /* attn_type_k       */ params.type_k,
-        /* attn_type_v       */ params.type_v,
-        /* attn_v_trans      */ !cparams.flash_attn,
-        /* attn_kv_size      */ cparams.n_ctx_seq,
-        /* attn_n_swa        */ hparams.n_swa,
-        /* attn_swa_type     */ hparams.swa_type,
-        /* recurrent_type_r  */ GGML_TYPE_F32,
-        /* recurrent_type_s  */ GGML_TYPE_F32,
-        /* recurrent_rs_size */ std::max((uint32_t) 1, cparams.n_seq_max),
-        /* n_seq_max         */ cparams.n_seq_max,
-        /* n_rs_seq          */ cparams.n_rs_seq,
-        /* rs_replay         */ cparams.rs_replay,
-        /* offload           */ cparams.offload_kqv,
-        /* unified           */ cparams.kv_unified,
-        /* filter_attn       */ std::move(filter_attn),
-        /* filter_recr       */ std::move(filter_recr),
-        /* filter_idx        */ std::move(filter_idx));
-}
-
 std::unique_ptr<llm_graph_context> llama_model_glm5_next::build_arch_graph(const llm_graph_params & params) const {
     if (params.gtype == LLM_GRAPH_TYPE_DECODER_MTP) {
         return std::make_unique<graph_mtp>(params);
@@ -244,7 +199,7 @@ ggml_tensor * llama_model_glm5_next::graph::build_kda_conv1d(
     const int64_t conv_state_size = (d_conv - 1) * d_inner;
     const int64_t n_embd_r_total  = 3 * conv_state_size;
 
-    ggml_tensor * x_proj = build_lora_mm(proj_w, x);
+    ggml_tensor * x_proj = ggml_mul_mat(ctx0, proj_w, x);
     ggml_tensor * x_3d   = ggml_reshape_3d(ctx0, x_proj, d_inner, n_seq_tokens, n_seqs);
 
     ggml_tensor * conv_x = nullptr;
@@ -495,7 +450,7 @@ llama_model_glm5_next::graph::build_hc_pre(
 
     ggml_tensor * flat = ggml_reshape_2d(ctx0, x, hc_dim, nt);
     ggml_tensor * flat_norm = ggml_rms_norm(ctx0, flat, norm_rms_eps);
-    ggml_tensor * mixes = build_lora_mm(hc_fn, flat_norm);
+    ggml_tensor * mixes = ggml_mul_mat(ctx0, hc_fn, flat_norm);
     cb(mixes, "hc_mixes", il);
 
     ggml_tensor * scale_pre  = dsv4_view_1d(ctx0, hc_scale, 1, 0);
@@ -593,7 +548,7 @@ llama_model_glm5_next::graph_mtp::graph_mtp(const llm_graph_params & params) :
     GGML_ASSERT(layer.nextn.eh_proj && layer.nextn.enorm && layer.nextn.hnorm &&
                 "GLM5-Next MTP block is missing - load the model with MTP enabled");
 
-    GGML_ASSERT(hparams.n_embd_nextn() == (uint32_t) n_embd && "GLM5-Next MTP hidden width mismatch");
+    GGML_ASSERT(hparams.n_embd_out() == (uint32_t) n_embd && "GLM5-Next MTP hidden width mismatch");
 
     const auto * mctx_hyb = static_cast<const llama_memory_hybrid_idx_context *>(mctx);
 
@@ -634,7 +589,7 @@ llama_model_glm5_next::graph_mtp::graph_mtp(const llm_graph_params & params) :
     ggml_tensor * h_norm = build_norm(h, layer.nextn.hnorm, nullptr, LLM_NORM_RMS, il);
     cb(h_norm, "mtp_hnorm", il);
 
-    ggml_tensor * cur = build_lora_mm(layer.nextn.eh_proj, ggml_concat(ctx0, e_norm, h_norm, 0));
+    ggml_tensor * cur = build_lora_mm(layer.nextn.eh_proj, ggml_concat(ctx0, e_norm, h_norm, 0), layer.nextn.eh_proj_s);
     cb(cur, "mtp_eh_proj", il);
 
     ggml_tensor * inpSA = cur;
@@ -673,9 +628,9 @@ llama_model_glm5_next::graph_mtp::graph_mtp(const llm_graph_params & params) :
     cb(moe_out, "mtp_ffn_moe_out", il);
 
     ggml_tensor * ffn_shexp = build_ffn(cur,
-            layer.ffn_up_shexp,   nullptr,
-            layer.ffn_gate_shexp, nullptr,
-            layer.ffn_down_shexp, nullptr,
+            layer.ffn_up_shexp,   nullptr, nullptr,
+            layer.ffn_gate_shexp, nullptr, nullptr,
+            layer.ffn_down_shexp, nullptr, nullptr,
             nullptr, LLM_FFN_SILU, LLM_FFN_PAR, il);
     cb(ffn_shexp, "mtp_ffn_shexp", il);
 
@@ -697,8 +652,9 @@ llama_model_glm5_next::graph_mtp::graph_mtp(const llm_graph_params & params) :
     cb(cur, "mtp_shared_head_norm", -1);
 
     ggml_tensor * head_w = layer.nextn.shared_head_head ? layer.nextn.shared_head_head : model.output;
+    ggml_tensor * head_s = layer.nextn.shared_head_head ? layer.nextn.shared_head_head_s : model.output_s;
     GGML_ASSERT(head_w && "GLM5-Next MTP: missing both nextn.shared_head_head and output");
-    cur = build_lora_mm(head_w, cur);
+    cur = build_lora_mm(head_w, cur, head_s);
     cb(cur, "result_output", -1);
 
     res->t_logits = cur;
@@ -774,9 +730,9 @@ llama_model_glm5_next::graph::graph(const llm_graph_params & params) :
 
         if ((uint32_t) il < hparams.n_layer_dense_lead) {
             cur = build_ffn(cur,
-                    layer.ffn_up,   nullptr,
-                    layer.ffn_gate, nullptr,
-                    layer.ffn_down, nullptr,
+                    layer.ffn_up,   nullptr, nullptr,
+                    layer.ffn_gate, nullptr, nullptr,
+                    layer.ffn_down, nullptr, nullptr,
                     nullptr, LLM_FFN_SILU, LLM_FFN_PAR, il);
             cb(cur, "ffn_out", il);
         } else {
@@ -794,9 +750,9 @@ llama_model_glm5_next::graph::graph(const llm_graph_params & params) :
             cb(moe_out, "ffn_moe_out", il);
 
             ggml_tensor * ffn_shexp = build_ffn(cur,
-                    layer.ffn_up_shexp,   nullptr,
-                    layer.ffn_gate_shexp, nullptr,
-                    layer.ffn_down_shexp, nullptr,
+                    layer.ffn_up_shexp,   nullptr, nullptr,
+                    layer.ffn_gate_shexp, nullptr, nullptr,
+                    layer.ffn_down_shexp, nullptr, nullptr,
                     nullptr, LLM_FFN_SILU, LLM_FFN_PAR, il);
             cb(ffn_shexp, "ffn_shexp", il);
 
@@ -832,7 +788,7 @@ llama_model_glm5_next::graph::graph(const llm_graph_params & params) :
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_lora_mm(model.output, cur);
+    cur = ggml_mul_mat(ctx0, model.output, cur);
     cb(cur, "result_output", -1);
     res->t_logits = cur;
 }
@@ -857,8 +813,8 @@ ggml_tensor * llama_model_glm5_next::graph::build_kda_layer(
     cb(Vcur, "kda_v_conv", il);
 
     // Decay gate, ssm_a holds -exp(A_log)
-    ggml_tensor * f_a = build_lora_mm(layer.ssm_f_a, cur);
-    ggml_tensor * g1  = build_lora_mm(layer.ssm_f_b, f_a);
+    ggml_tensor * f_a = ggml_mul_mat(ctx0, layer.ssm_f_a, cur);
+    ggml_tensor * g1  = ggml_mul_mat(ctx0, layer.ssm_f_b, f_a);
     g1 = ggml_add(ctx0, g1, layer.ssm_dt_b);
 
     ggml_tensor * A = ggml_reshape_3d(ctx0, layer.ssm_a, 1, n_head_kda, 1);
@@ -877,7 +833,7 @@ ggml_tensor * llama_model_glm5_next::graph::build_kda_layer(
 
     g1 = ggml_reshape_4d(ctx0, g1, head_dim, n_head_kda, n_seq_tokens, n_seqs);
 
-    ggml_tensor * beta = build_lora_mm(layer.ssm_beta, cur);
+    ggml_tensor * beta = ggml_mul_mat(ctx0, layer.ssm_beta, cur);
     beta = ggml_reshape_4d(ctx0, beta, 1, n_head_kda, n_seq_tokens, n_seqs);
     beta = ggml_sigmoid(ctx0, beta);
     cb(beta, "kda_beta", il);
@@ -896,8 +852,8 @@ ggml_tensor * llama_model_glm5_next::graph::build_kda_layer(
     cb(output, "kda_scan_out", il);
 
     // output gate, then RMSNorm(o) * Sigmoid(g2)
-    ggml_tensor * g_a = build_lora_mm(layer.ssm_g_a, cur);
-    ggml_tensor * g2  = build_lora_mm(layer.ssm_g_b, g_a);
+    ggml_tensor * g_a = ggml_mul_mat(ctx0, layer.ssm_g_a, cur);
+    ggml_tensor * g2  = ggml_mul_mat(ctx0, layer.ssm_g_b, g_a);
     g2 = ggml_reshape_3d(ctx0, g2, head_dim, n_head_kda, n_tokens);
 
     ggml_tensor * o      = ggml_reshape_3d(ctx0, output, head_dim, n_head_kda, n_tokens);
@@ -907,7 +863,7 @@ ggml_tensor * llama_model_glm5_next::graph::build_kda_layer(
     ggml_tensor * gated = ggml_mul(ctx0, normed, ggml_sigmoid(ctx0, g2));
 
     gated = ggml_cont_2d(ctx0, gated, d_inner, n_tokens);
-    cur   = build_lora_mm(layer.wo, gated);
+    cur   = ggml_mul_mat(ctx0, layer.wo, gated);
     cb(cur, "kda_out", il);
 
     return cur;
@@ -927,16 +883,16 @@ ggml_tensor * llama_model_glm5_next::graph::build_kpool_select(
     const int64_t n_pool         = inp_kpool->pool_cells->ne[0];
     const int64_t n_new          = inp_kpool->n_new;
 
-    ggml_tensor * iq = build_lora_mm(layer.indexer_attn_q_b, qr);
+    ggml_tensor * iq = ggml_mul_mat(ctx0, layer.indexer_attn_q_b, qr);
     iq = ggml_reshape_3d(ctx0, iq, n_embd_indexer, n_indexer_head, n_tokens);
     cb(iq, "indexer_q", il);
 
     // Per-token key and pool gate scores, cached together
-    ggml_tensor * ik = build_lora_mm(layer.indexer_attn_k, cur);
+    ggml_tensor * ik = ggml_mul_mat(ctx0, layer.indexer_attn_k, cur);
     ik = build_norm(ik, layer.indexer_k_norm, layer.indexer_k_norm_b, LLM_NORM, il);
     cb(ik, "indexer_k", il);
 
-    ggml_tensor * ig = build_lora_mm(layer.indexer_kpool_gate, cur);
+    ggml_tensor * ig = ggml_mul_mat(ctx0, layer.indexer_kpool_gate, cur);
     cb(ig, "indexer_gate", il);
 
     // Cache rows store key | gate | pooled
@@ -978,7 +934,7 @@ ggml_tensor * llama_model_glm5_next::graph::build_kpool_select(
 
     ggml_tensor * sel_idx = nullptr;
     {
-        ggml_tensor * weights = build_lora_mm(layer.indexer_proj, cur);
+        ggml_tensor * weights = ggml_mul_mat(ctx0, layer.indexer_proj, cur);
         weights = ggml_scale(ctx0, weights, 1.0f / sqrtf(float(n_embd_indexer * n_indexer_head)));
         cb(weights, "indexer_weights", il);
 
@@ -1071,21 +1027,21 @@ llama_model_glm5_next::graph::build_dsa_layer(
 
     GGML_ASSERT(hparams.n_rot() == 0 && "GLM5-Next MLA is nope-only");
 
-    ggml_tensor * qr = build_lora_mm(layer.wq_a, cur);
+    ggml_tensor * qr = ggml_mul_mat(ctx0, layer.wq_a, cur);
     qr = build_norm(qr, layer.attn_q_a_norm, nullptr, LLM_NORM_RMS, il);
     cb(qr, "q_resid", il);
 
-    ggml_tensor * q = build_lora_mm(layer.wq_b, qr);
+    ggml_tensor * q = ggml_mul_mat(ctx0, layer.wq_b, qr);
     q = ggml_reshape_3d(ctx0, q, n_embd_head_qk_nope, n_head, n_tokens);
 
-    ggml_tensor * kv_cmpr = build_lora_mm(layer.wkv_a_mqa, cur);
+    ggml_tensor * kv_cmpr = ggml_mul_mat(ctx0, layer.wkv_a_mqa, cur);
     kv_cmpr = build_norm(kv_cmpr, layer.attn_kv_a_norm, nullptr, LLM_NORM_RMS, il);
     kv_cmpr = ggml_reshape_3d(ctx0, kv_cmpr, kv_lora_rank, 1, n_tokens);
     cb(kv_cmpr, "kv_cmpr", il);
 
     // absorb wk_b so the cache holds only the latent
     ggml_tensor * q_absorbed = ggml_permute(ctx0, q, 0, 2, 1, 3);
-    q_absorbed = build_lora_mm(layer.wk_b, q_absorbed);
+    q_absorbed = ggml_mul_mat(ctx0, layer.wk_b, q_absorbed);
     q_absorbed = ggml_permute(ctx0, q_absorbed, 0, 2, 1, 3);
     cb(q_absorbed, "q_absorbed", il);
 
@@ -1110,10 +1066,10 @@ llama_model_glm5_next::graph::build_dsa_layer(
 
     cb(sel, "kq_mask_dsa", il);
 
-    ggml_tensor * out = build_attn_mha(q_absorbed, k, v, sel, nullptr, nullptr, nullptr, nullptr, layer.wv_b, inp_kpool->n_sel, kq_scale, il);
+    ggml_tensor * out = build_attn_mha(q_absorbed, k, v, nullptr, sel, nullptr, nullptr, layer.wv_b, inp_kpool->n_sel, kq_scale, il);
     cb(out, "kqv_out", il);
 
-    out = build_lora_mm(layer.wo, out);
+    out = ggml_mul_mat(ctx0, layer.wo, out);
     cb(out, "attn_out", il);
 
     return { out, sel };

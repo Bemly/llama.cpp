@@ -22,7 +22,6 @@
 #include <mutex>
 #include <optional>
 #include <thread>
-#include <utility>
 
 //
 // a realtime conversation, modeled after the OpenAI realtime API (GA)
@@ -98,7 +97,7 @@ bool parse_tool_choice(const json & j, common_chat_tool_choice & choice, std::st
         return false;
     }
     try {
-        choice = common_chat_tool_choice_parse_oaicompat(j, {});
+        choice = common_chat_tool_choice_parse_oaicompat(j.get<std::string>());
     } catch (const std::exception & e) {
         err = e.what();
         return false;
@@ -107,7 +106,7 @@ bool parse_tool_choice(const json & j, common_chat_tool_choice & choice, std::st
 }
 
 const char * tool_choice_str(common_chat_tool_choice choice) {
-    switch (choice.mode) {
+    switch (choice) {
         case COMMON_CHAT_TOOL_CHOICE_NONE:     return "none";
         case COMMON_CHAT_TOOL_CHOICE_REQUIRED: return "required";
         default:                               return "auto";
@@ -321,26 +320,17 @@ struct realtime_conversation {
 
         const size_t pa = a.find(user);
         const size_t pc = c.find(reply);
-        if (pa == std::string::npos || pc == std::string::npos ||
-            c.compare(0, a.size(), a) != 0 || d.compare(0, a.size(), a) != 0 || g.compare(0, a.size(), a) != 0 || pc < a.size()) {
+        const size_t pd = d.find(user, c.size());
+        if (pa == std::string::npos || pc == std::string::npos || pd == std::string::npos ||
+            c.compare(0, a.size(), a) != 0 || d.compare(0, c.size(), c) != 0 || g.compare(0, a.size(), a) != 0 || pc < a.size()) {
             return false;
         }
-        // the response opens with the generation prompt, a past turn may render differently (e.g. its think block),
-        // so the next user turn is taken after the reply in d
+        // the response opens with the generation prompt, a past turn may render differently (e.g. its think block)
         first_header     = a.substr(0, pa);
         user_footer      = a.substr(pa + user.size());
         assistant_header = g.substr(a.size());
         assistant_footer = c.substr(pc + reply.size());
-        const size_t pr = d.find(reply, a.size());
-        if (pr == std::string::npos || d.compare(pr + reply.size(), assistant_footer.size(), assistant_footer) != 0) {
-            return false;
-        }
-        const size_t ph = pr + reply.size() + assistant_footer.size();
-        const size_t pd = d.find(user, ph);
-        if (pd == std::string::npos) {
-            return false;
-        }
-        user_header = d.substr(ph, pd - ph);
+        user_header      = d.substr(c.size(), pd - c.size());
 
         // a tool result follows the assistant turn that called the tool
         if (!tools.empty()) {
@@ -1106,21 +1096,7 @@ bool server_realtime_slot::fail(const std::string & msg, enum error_type type) {
     return false;
 }
 
-common_chat_input server_realtime_take_text(common_chat_input & pending) {
-    const size_t n_ready = validate_utf8(pending.text);
-    if (n_ready == pending.size()) {
-        return std::exchange(pending, {});
-    }
-    common_chat_input content = pending.substr(0, n_ready);
-    pending = pending.substr(n_ready);
-    return content;
-}
-
-void server_realtime_slot::send_result(std::vector<float> audio, bool response_done) {
-    common_chat_input content = server_realtime_take_text(pending);
-    if (content.empty() && audio.empty() && !response_done) {
-        return;
-    }
+void server_realtime_slot::send_result(common_chat_input content, std::vector<float> audio, bool response_done) {
     auto res = std::make_unique<server_task_result_realtime>();
     res->id            = id_task;
     res->index         = index;
@@ -1145,11 +1121,8 @@ bool server_realtime_slot::decode(const llama_token * tokens, const float * rows
         const llama_pos pos    = n_past + i;
         const bool      output = logits_last && i == n - 1;
         if (rows) {
-            // M-RoPE: one position per section, all equal for audio rows
-            llama_pos pos_embd[GGML_MROPE_SECTIONS];
-            std::fill(pos_embd, pos_embd + GGML_MROPE_SECTIONS, pos);
             const llama_embd e = { rows + (size_t) i * n_embd, 1, (size_t) n_embd };
-            batch.add_embd(e, pos_embd, seq_id, output);
+            batch.add_embd(e, &pos, seq_id, output);
         } else {
             batch.add(tokens[i], pos, seq_id, output);
         }
@@ -1196,7 +1169,6 @@ bool server_realtime_slot::response_start(const server_realtime_op & op) {
     n_predict = op.response.n_predict;
     n_decoded = 0;
     cancelled = false;
-    pending   = {};
 
     if (gen.valid()) {
         // the gen-audio pipeline continues the conversation and follows the model's text/audio switching
@@ -1258,6 +1230,7 @@ std::string server_realtime_slot::piece(llama_token tok) const {
 // one text token or audio frame of the response being generated
 bool server_realtime_slot::response_step() {
     bool stop = false;
+    common_chat_input content;
     std::vector<float> audio;
 
     if (gen.valid()) {
@@ -1266,7 +1239,7 @@ bool server_realtime_slot::response_step() {
             return fail("response generation failed");
         }
         if (sampled != LLAMA_TOKEN_NULL && !stop) {
-            pending.append(piece(sampled), sampled);
+            content.append(piece(sampled), sampled);
         }
         if (h_next) {
             h_state.assign(h_next, h_next + llama_model_n_embd(model));
@@ -1274,7 +1247,7 @@ bool server_realtime_slot::response_step() {
     } else {
         stop = llama_vocab_is_eog(vocab, sampled);
         if (!stop) {
-            pending.append(piece(sampled), sampled);
+            content.append(piece(sampled), sampled);
             if (!decode(&sampled, nullptr, 1, true)) {
                 return false;
             }
@@ -1301,7 +1274,9 @@ bool server_realtime_slot::response_step() {
             audio.assign((const float *) data, (const float *) data + data_len / sizeof(float));
         }
     }
-    send_result(std::move(audio));
+    if (!content.empty() || !audio.empty()) {
+        send_result(std::move(content), std::move(audio));
+    }
     if (done) {
         if (gen.valid()) {
             // the pipeline decoded the response, the sequence ends where it stopped
@@ -1313,8 +1288,7 @@ bool server_realtime_slot::response_step() {
 }
 
 void server_realtime_slot::response_end() {
-    pending = {};
-    send_result({}, true);
+    send_result({}, {}, true);
     responding = false;
     cancelled  = false;
 }
@@ -1347,7 +1321,6 @@ bool server_realtime_slot::duplex_start() {
     n_past    = 0;
     n_decoded = 0;
     sampled   = LLAMA_TOKEN_NULL;
-    pending   = {};
     h_state.assign(llama_model_n_embd_inp(model), 0.0f);
     smpl.reset(common_sampler_init(model, sampling));
     responding = true;
@@ -1398,7 +1371,8 @@ bool server_realtime_slot::duplex_frame() {
     h_state.assign(fb, fb + h_state.size());
     n_decoded++;
 
-    pending.append(piece(sampled), sampled);
+    common_chat_input content;
+    content.append(piece(sampled), sampled);
     std::vector<float> audio;
     int32_t sample_rate = 0;
     const char * data   = nullptr;
@@ -1406,7 +1380,9 @@ bool server_realtime_slot::duplex_frame() {
     if (gen.get_output(&sample_rate, &data, &data_len) == 0 && data_len > 0) {
         audio.assign((const float *) data, (const float *) data + data_len / sizeof(float));
     }
-    send_result(std::move(audio));
+    if (!content.empty() || !audio.empty()) {
+        send_result(std::move(content), std::move(audio));
+    }
     return true;
 }
 

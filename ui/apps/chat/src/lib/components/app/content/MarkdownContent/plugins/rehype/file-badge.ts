@@ -14,13 +14,13 @@ import {
 	MENTION_BADGE_ICON_CLASSNAME,
 	MENTION_BADGE_SVG_ATTRIBUTES,
 	PATH_SEPARATOR,
-	UI_DATA_ATTRS
+	SETTINGS_KEYS
 } from '#lib/constants/index.ts';
-import { toolsStore } from '#lib/stores/index.ts';
+import { settingsStore, toolsStore } from '#lib/stores/index.ts';
 import {
 	decodeFileLinkPath,
 	getMentionBadgeIconPaths,
-	getMentionBadgeTitle
+	getMentionBadgeLabel
 } from '#lib/utils/index.ts';
 import type { Element, Root } from 'hast';
 import type { Plugin } from 'unified';
@@ -79,10 +79,7 @@ export const rehypeFileBadge: Plugin<[], Root> = () => {
 			node.tagName = 'span';
 			node.properties = {
 				className: MENTION_BADGE_CLASSNAME.split(' ').filter(Boolean),
-				title: titleAttr.startsWith(FILE_URI_PREFIX)
-					? getMentionBadgeTitle(decodedPath, toolsStore.serverHome)
-					: titleAttr,
-				[UI_DATA_ATTRS.MENTION_PATH]: decodedPath
+				title: titleAttr.startsWith(FILE_URI_PREFIX) ? decodedPath : titleAttr
 			};
 			node.children = [
 				iconElement(href),
@@ -90,7 +87,12 @@ export const rehypeFileBadge: Plugin<[], Root> = () => {
 					children: [
 						{
 							type: 'text',
-							value: label
+							value: getMentionBadgeLabel(
+								label,
+								decodedPath,
+								settingsStore.getConfig(SETTINGS_KEYS.SHOW_FULL_PATH_IN_MENTIONS),
+								toolsStore.serverHome
+							)
 						}
 					],
 					properties: { className: ['shrink-0', 'truncate'] },

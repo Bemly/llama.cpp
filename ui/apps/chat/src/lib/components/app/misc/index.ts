@@ -70,6 +70,3 @@ export {
 	type GroupedListGroup,
 	GroupedListUnit
 } from './GroupedList.svelte';
-
-/** The MCP logo, for everything about MCP servers: their settings, the + menu's row and cards. */
-export { default as McpLogo } from './McpLogo.svelte';

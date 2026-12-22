@@ -20,13 +20,10 @@
 		modalities: ModelModalities;
 		hasTools: boolean;
 		hasReasoning: boolean;
-		/** Leaner pane for a narrow host such as Search: no Hugging Face link, no description. */
-		compact?: boolean;
 	}
 
 	let {
 		baseModels,
-		compact = false,
 		details,
 		gguf,
 		hasReasoning,
@@ -76,7 +73,7 @@
 							aria-label="View base model on HuggingFace"
 							class="shrink-0 text-muted-foreground transition-colors hover:text-foreground"
 							href={HuggingFaceService.getModelUrl(baseModels[0])}
-							rel="external noopener noreferrer"
+							rel="noopener noreferrer"
 							target="_blank"
 						>
 							<ExternalLink class="size-icon-xs" />
@@ -86,25 +83,23 @@
 			</div>
 		</div>
 
-		{#if !compact}
-			<Button
-				class="h-auto gap-1.5 px-2.5 py-1.5 text-caption"
-				href={HuggingFaceService.getModelUrl(modelId)}
-				rel="external noopener noreferrer"
-				size="sm"
-				target="_blank"
-				variant="secondary"
-			>
-				<img alt="" class="size-3.5" src={asset('recommended-mcp/huggingface.ico')} />
+		<Button
+			class="h-auto gap-1.5 px-2.5 py-1.5 text-caption"
+			href={HuggingFaceService.getModelUrl(modelId)}
+			rel="noopener noreferrer"
+			size="sm"
+			target="_blank"
+			variant="secondary"
+		>
+			<img alt="" class="size-3.5" src={asset('recommended-mcp/huggingface.ico')} />
 
-				View on Hugging Face
+			View on Hugging Face
 
-				<ExternalLink class="size-3.5" />
-			</Button>
-		{/if}
+			<ExternalLink class="size-3.5" />
+		</Button>
 	</div>
 
 	<ModelsDiscoverDetailsHfHubStats {details} />
 
-	<ModelsDiscoverDetailsMetadata {compact} {details} {gguf} {licenseTag} {modelId} />
+	<ModelsDiscoverDetailsMetadata {details} {gguf} {licenseTag} {modelId} />
 </header>

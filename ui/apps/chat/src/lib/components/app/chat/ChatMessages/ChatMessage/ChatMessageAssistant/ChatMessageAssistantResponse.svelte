@@ -39,7 +39,7 @@
 
 	let expandedStates: Record<number, boolean> = $state({});
 
-	const showWorkInProgress = $derived(Boolean(settingsStore.config.showWorkInProgress));
+	const showThoughtInProgress = $derived(Boolean(settingsStore.config.showThoughtInProgress));
 
 	const hasReasoningError = $derived(
 		isLastAssistantMessage ? !!agenticStore.getLastError(message.convId) : false
@@ -50,8 +50,12 @@
 	function isExpanded(index: number, section: AgenticSection): boolean {
 		if (expandedStates[index] !== undefined) return expandedStates[index];
 
-		// a basic reply has no tool sections, so only the thought expands
-		return isSectionExpandedByDefault(section, { showWorkInProgress });
+		// a basic reply has no tool sections, so the two tool settings never apply
+		return isSectionExpandedByDefault(section, {
+			alwaysShowToolCallContent: false,
+			showThoughtInProgress,
+			showToolCallInProgress: false
+		});
 	}
 
 	function toggleExpanded(index: number, section: AgenticSection) {

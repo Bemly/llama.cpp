@@ -27,16 +27,14 @@ struct server_tool {
         int id;
         std::function<bool()> alive;
         void push(const std::string & chunk);
-        void push_data(const json & data);
     };
     // should_stop: true once the caller stopped waiting, e.g. the client dropped the connection; a null should_stop means "never stop"
     virtual json invoke(json params, stream * st = nullptr, const std::function<bool()> & should_stop = nullptr) const = 0;
 
-    virtual json to_json() const;
+    json to_json() const;
 };
 
 struct server_tools_runtime; // impl detail, defined in server-tools.cpp
-struct tools_tasks;         // impl detail, defined in server-tools.cpp
 
 struct server_tools {
     std::vector<std::unique_ptr<server_tool>> tools;
@@ -64,14 +62,7 @@ struct server_tools {
 
     server_http_context::handler_t handle_get;
     server_http_context::handler_t handle_post;
-    server_http_context::handler_t handle_tasks_events; // GET    /tools/tasks/events?conv_ids=a,b
-    server_http_context::handler_t handle_tasks_create; // POST   /tools/tasks {"conv_id": c, "from_exec_id": n}
-    server_http_context::handler_t handle_tasks_output; // GET    /tools/tasks/output?conv_id=c&id=n&from=offset
-    server_http_context::handler_t handle_tasks_stop;   // DELETE /tools/tasks?conv_id=c&id=n
 
     server_tools();
     ~server_tools();
-
-private:
-    void setup_tasks_routes();
 };

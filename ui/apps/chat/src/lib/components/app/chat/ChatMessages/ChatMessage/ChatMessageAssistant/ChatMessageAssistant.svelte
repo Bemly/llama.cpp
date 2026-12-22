@@ -11,6 +11,7 @@
 		ChatMessageContextMenu,
 		ChatMessageEditForm
 	} from '#lib/components/app/index.ts';
+	import { SETTINGS_KEYS } from '#lib/constants/index.ts';
 	import { getChatMessageEditContext } from '#lib/contexts/index.ts';
 	import { MessageRole } from '#lib/enums/index.ts';
 	import { useProcessingState } from '#lib/hooks/use-processing-state.svelte.ts';
@@ -88,8 +89,11 @@
 			: null
 	);
 
-	// the latest exchange keeps its stats and actions in view; earlier messages show them on hover
-	let hidesStatsUntilHover = $derived(!isLastAssistantMessage);
+	// the latest exchange keeps its stats and actions in view; earlier messages
+	// show them on hover, and the setting can keep their stats in view as well
+	let hidesStatsUntilHover = $derived(
+		!isLastAssistantMessage && !currentConfig[SETTINGS_KEYS.ALWAYS_SHOW_MESSAGE_STATS]
+	);
 
 	let assistantEl: HTMLDivElement | undefined = $state();
 	let lastUserMessageHeight = $state(0);
@@ -179,7 +183,7 @@
 	{:else}
 		<ChatMessageContextMenu
 			disabled={!message.timestamp}
-			{onContinue}
+			onContinue={currentConfig.enableContinueGeneration ? onContinue : undefined}
 			{onRegenerate}
 			role={MessageRole.ASSISTANT}
 		>
@@ -235,7 +239,7 @@
 			<ChatMessageActionIcons
 				actionsPosition="left"
 				justify="start"
-				{onContinue}
+				onContinue={currentConfig.enableContinueGeneration ? onContinue : undefined}
 				onRawOutputToggle={(enabled) => (showRawOutput = enabled)}
 				{onRegenerate}
 				rawOutputEnabled={showRawOutput}
@@ -248,8 +252,7 @@
 <style>
 	/* The reply's minimum height decides where a sent message rests once it
 	   glides up, and the top offset adds room above it. A phone's floating
-	   header covers the top of the page, so there it rests below the header, and
-	   a title bar drawn by the page takes its height off the desktop's. */
+	   header covers the top of the page, so there it rests below the header. */
 	:global(.chat-message):last-child .chat-message-assistant {
 		--sent-message-top-offset: var(--page-top);
 		--assistant-min-height-offset: calc(
@@ -266,7 +269,7 @@
 				var(--last-user-message-height, 18rem) + var(--chat-form-height, 6rem) +
 					var(--chat-form-bottom-position, 1rem) + var(--chat-form-padding-top, 6rem) +
 					var(--assistant-margin-top, 1rem) + var(--chat-tabs-offset, 0px) +
-					var(--titlebar-area-height) + var(--sent-message-top-offset)
+					var(--sent-message-top-offset)
 			);
 		}
 	}

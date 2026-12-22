@@ -51,3 +51,10 @@
 		</StateGalleryItem>
 	</StateGallery>
 </Story>
+
+<!-- Separate: turns off the global renderThinkingAsMarkdown setting. -->
+<Story
+	args={{ isStreaming: false, open: true, section: reasoningSection }}
+	beforeEach={() => seedChatStory({ settings: { renderThinkingAsMarkdown: false } })}
+	name="ExpandedPlainText"
+/>

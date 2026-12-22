@@ -8,7 +8,6 @@
  * Composed under chatStore.processing; not exported from the stores barrel.
  */
 
-import { MS_PER_SECOND } from '#lib/constants/index.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { serverStore } from '#lib/stores/llama-server.svelte.ts';
 import { modelsStore } from '#lib/stores/models/index.svelte.ts';
@@ -55,7 +54,7 @@ export class ChatProcessingStore {
 	): void {
 		const tokensPerSecond =
 			timings?.predicted_ms && timings?.predicted_n
-				? (timings.predicted_n / timings.predicted_ms) * MS_PER_SECOND
+				? (timings.predicted_n / timings.predicted_ms) * 1000
 				: 0;
 
 		this.updateFromTimings(
@@ -95,7 +94,7 @@ export class ChatProcessingStore {
 				predicted_n: message.timings.predicted_n || 0,
 				predicted_per_second:
 					message.timings.predicted_n && message.timings.predicted_ms
-						? (message.timings.predicted_n / message.timings.predicted_ms) * MS_PER_SECOND
+						? (message.timings.predicted_n / message.timings.predicted_ms) * 1000
 						: 0,
 				prompt_ms: message.timings.prompt_ms,
 				prompt_n: message.timings.prompt_n || 0

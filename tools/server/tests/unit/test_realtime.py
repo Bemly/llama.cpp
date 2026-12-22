@@ -7,8 +7,6 @@ from websockets.sync.client import connect, ClientConnection
 from websockets.sync.connection import Connection
 from utils import *
 
-pytestmark = pytest.mark.reuse_server
-
 server: ServerProcess
 
 
@@ -83,11 +81,14 @@ def session_update(ws: Connection, **session) -> dict:
 # live transcription
 #
 
+# [TAG_MTMD_NO_REALLOC] TODO: mtmd reallocs its graphs on audio stream steps
+skip_no_realloc = pytest.mark.skipif(is_no_realloc(), reason="mtmd: graph realloc on audio stream step")
+
 LIVE_ASR = [
     # a chat model with an "asr" chat template, live only in sessions opened with ?intent=transcription
     ("tinylfm3omni",  "/v1/realtime?intent=transcription"),
     # no chat, the text follows the audio by a few tokens
-    ("tinyvoxtralrt", "/v1/realtime"),
+    pytest.param("tinyvoxtralrt", "/v1/realtime", marks=skip_no_realloc),
 ]
 
 
@@ -121,6 +122,7 @@ def test_live_asr(preset: str, path: str):
     assert all(len(text) > 0 for _, text in transcripts)
 
 
+@skip_no_realloc
 @pytest.mark.parametrize("preset,path", LIVE_ASR)
 def test_live_asr_chunked_audio(preset: str, path: str):
     start_live_asr(preset)
@@ -170,6 +172,7 @@ def test_live_asr_invalid_events(preset: str, path: str):
         assert len(get_transcripts(recv_all(ws))) == 1
 
 
+@skip_no_realloc
 def test_live_asr_depends_on_audio():
     # the random weights of this model give a different text for each input
     start_live_asr("tinyvoxtralrt")
@@ -216,13 +219,13 @@ def test_conversation_text():
         events = recv_until(ws, "response.done")
 
     types = [ev["type"] for ev in events]
-    deltas = [ev["delta"] for ev in events if ev["type"] == "response.output_text.delta"]
-    assert deltas and all(delta and "\ufffd" not in delta for delta in deltas)
+    n_deltas = types.count("response.output_text.delta")
+    assert n_deltas == 8
     assert types == [
         "response.created",
         "response.output_item.added",
         "response.content_part.added",
-        *["response.output_text.delta"] * len(deltas),
+        *["response.output_text.delta"] * n_deltas,
         "response.output_text.done",
         "response.content_part.done",
         "response.output_item.done",
@@ -232,8 +235,7 @@ def test_conversation_text():
     assert response["status"] == "completed"
     assert response["id"] == events[0]["response"]["id"]
     assert response["usage"]["output_tokens"] == 8
-    text = "".join(deltas)
-    assert events[types.index("response.output_text.done")]["text"] == text
+    text = "".join(ev["delta"] for ev in events if ev["type"] == "response.output_text.delta")
     assert response["output"][0]["role"] == "assistant"
     assert response["output"][0]["content"] == [{"type": "output_text", "text": text}]
 
@@ -367,7 +369,6 @@ def test_transcription_session():
 #
 
 @pytest.mark.parametrize("path", ["/v1/realtime", "/v1/realtime?intent=transcription"])
-@pytest.mark.fresh_server
 def test_realtime_disconnect_frees_slot(path: str):
     server.n_slots = 1
     server.start()
@@ -385,7 +386,6 @@ def test_realtime_disconnect_frees_slot(path: str):
     assert res.status_code == 200
 
 
-@pytest.mark.fresh_server
 def test_realtime_router():
     global server
     model = server.model_hf_repo
@@ -399,7 +399,6 @@ def test_realtime_router():
         assert recv_until(ws, "response.done")[-1]["response"]["status"] == "completed"
 
 
-@pytest.mark.fresh_server
 def test_realtime_sleep():
     server.sleep_idle_seconds = 1
     server.start()

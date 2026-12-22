@@ -45,13 +45,6 @@ void llama_model_gptneox::load_arch_hparams(llama_model_loader & ml) {
             } break;
         default: type = LLM_TYPE_UNKNOWN;
     }
-
-    // GPT-NeoX-20B uses gelu_fast, other models use exact gelu
-    hparams.llm_ffn_op = type == LLM_TYPE_20B ? LLM_FFN_GELU : LLM_FFN_GELU_ERF;
-    std::string hidden_act;
-    if (ml.get_key(LLM_KV_HIDDEN_ACT, hidden_act, false)) {
-        hparams.llm_ffn_op = llm_ffn_op_type_from_string(hidden_act, hparams.llm_ffn_op, false);
-    }
 }
 
 void llama_model_gptneox::load_arch_tensors(llama_model_loader &) {
@@ -128,7 +121,7 @@ llama_model_gptneox::graph::graph(const llm_graph_params & params) : llm_graph_c
             cb(Vcur, "Vcur", il);
 
             cur = build_attn(inp_attn,
-                    model.layers[il].wo, model.layers[il].wo_b,
+                    model.layers[il].wo, model.layers[il].wo_b, model.layers[il].wo_s,
                     Qcur, Kcur, Vcur, nullptr, nullptr, nullptr, 1.0f/sqrtf(float(n_embd_head)), il);
         }
 
@@ -151,11 +144,11 @@ llama_model_gptneox::graph::graph(const llm_graph_params & params) : llm_graph_c
             cb(cur, "ffn_norm", il);
 
             cur = build_ffn(cur,
-                    model.layers[il].ffn_up,   model.layers[il].ffn_up_b,
-                    NULL,                      NULL,
-                    model.layers[il].ffn_down, model.layers[il].ffn_down_b,
+                    model.layers[il].ffn_up,   model.layers[il].ffn_up_b,   NULL,
+                    NULL,                      NULL,                        NULL,
+                    model.layers[il].ffn_down, model.layers[il].ffn_down_b, NULL,
                     NULL,
-                    hparams.llm_ffn_op, LLM_FFN_SEQ, il);
+                    LLM_FFN_GELU, LLM_FFN_SEQ, il);
             cb(cur, "ffn_out", il);
 
             cur = ggml_add(ctx0, cur, inpL);
@@ -183,11 +176,11 @@ llama_model_gptneox::graph::graph(const llm_graph_params & params) : llm_graph_c
             cb(cur, "ffn_norm", il);
 
             cur = build_ffn(cur,
-                    model.layers[il].ffn_up,   model.layers[il].ffn_up_b,
-                    NULL,                      NULL,
-                    model.layers[il].ffn_down, model.layers[il].ffn_down_b,
+                    model.layers[il].ffn_up,   model.layers[il].ffn_up_b,   NULL,
+                    NULL,                      NULL,                        NULL,
+                    model.layers[il].ffn_down, model.layers[il].ffn_down_b, NULL,
                     NULL,
-                    hparams.llm_ffn_op, LLM_FFN_SEQ, il);
+                    LLM_FFN_GELU, LLM_FFN_SEQ, il);
             cb(cur, "ffn_out", il);
 
             cur = ggml_add(ctx0, cur, ffn_inp);
@@ -208,7 +201,7 @@ llama_model_gptneox::graph::graph(const llm_graph_params & params) : llm_graph_c
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_lora_mm(model.output, cur);
+    cur = build_lora_mm(model.output, cur, model.output_s);
 
     cb(cur, "result_output", -1);
     res->t_logits = cur;

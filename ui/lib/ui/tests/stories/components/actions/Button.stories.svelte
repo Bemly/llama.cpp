@@ -20,11 +20,9 @@
 		'tertiary',
 		'outline',
 		'ghost',
-		'destructive',
-		'danger-secondary',
-		'danger-ghost'
+		'destructive'
 	];
-	const sizes: NonNullable<ButtonSize>[] = ['xs', 'sm', 'default', 'lg'];
+	const sizes: NonNullable<ButtonSize>[] = ['sm', 'default', 'lg'];
 </script>
 
 <Story asChild name="Default">
@@ -50,8 +48,6 @@
 				<Button><Plus /> New chat</Button>
 
 				<Button variant="destructive"><Trash2 /> Delete</Button>
-
-				<Button variant="danger-secondary"><Trash2 /> Remove</Button>
 			</div>
 		</StateGalleryItem>
 	</StateGallery>

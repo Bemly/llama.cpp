@@ -1,5 +1,3 @@
-#include "common-context.cuh"
-#include "common-reduce.cuh"
 #include "pool2d.cuh"
 
 template <typename Ti, typename To>

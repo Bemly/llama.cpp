@@ -1,4 +1,4 @@
-import { MS_PER_SECOND, STATS_UNITS } from '#lib/constants/index.ts';
+import { STATS_UNITS } from '#lib/constants/index.ts';
 import { chatStore } from '#lib/stores/index.ts';
 import type {
 	ApiProcessingState,
@@ -64,7 +64,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 			const actualTotal = total - cache;
 
 			if (actualProcessed > 0 && time_ms > 0) {
-				const tokensPerSecond = actualProcessed / (time_ms / MS_PER_SECOND);
+				const tokensPerSecond = actualProcessed / (time_ms / 1000);
 
 				lastKnownProcessingStats = {
 					timeMs: time_ms,
@@ -77,7 +77,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 	});
 
 	function getETASecs(done: number, total: number, elapsedMs: number): number | undefined {
-		const elapsedSecs = elapsedMs / MS_PER_SECOND;
+		const elapsedSecs = elapsedMs / 1000;
 		const progressETASecs =
 			done === 0 || elapsedSecs < 0.5
 				? undefined // can be the case for the 0% progress report
@@ -275,7 +275,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 			const actualTotal = total - cache;
 
 			if (actualProcessed > 0 && time_ms > 0) {
-				const tokensPerSecond = actualProcessed / (time_ms / MS_PER_SECOND);
+				const tokensPerSecond = actualProcessed / (time_ms / 1000);
 
 				return {
 					timeMs: time_ms,
@@ -302,9 +302,7 @@ export function useProcessingState(): UseProcessingStateReturn {
 
 		// Calculate time from tokens and speed
 		const timeMs =
-			tokensPerSecond && tokensPerSecond > 0
-				? (tokensDecoded / tokensPerSecond) * MS_PER_SECOND
-				: 0;
+			tokensPerSecond && tokensPerSecond > 0 ? (tokensDecoded / tokensPerSecond) * 1000 : 0;
 
 		return {
 			timeMs,

@@ -27,3 +27,9 @@ export enum SidecarForm {
 	PREFIX = 'prefix',
 	SUFFIX = 'suffix'
 }
+
+/** Entry type in a model repository file tree (`/tree` responses). */
+export enum HfEntryType {
+	DIRECTORY = 'directory',
+	FILE = 'file'
+}

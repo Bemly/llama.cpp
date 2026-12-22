@@ -1,4 +1,3 @@
-#include "common-context.cuh"
 #include "argsort.cuh"
 
 #ifdef GGML_CUDA_USE_CUB

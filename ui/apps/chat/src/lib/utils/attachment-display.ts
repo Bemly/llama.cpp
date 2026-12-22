@@ -48,7 +48,7 @@ function getUploadedFileCategory(file: ChatUploadedFile): FileTypeCategory | nul
 
 /**
  * Creates a unified list of display items from uploaded files and stored attachments.
- * Items keep the order they were added in.
+ * Items are returned in reverse order (newest first).
  */
 export function getAttachmentDisplayItems(
 	options: AttachmentDisplayItemsOptions
@@ -96,5 +96,5 @@ export function getAttachmentDisplayItems(
 		});
 	}
 
-	return items;
+	return items.reverse();
 }

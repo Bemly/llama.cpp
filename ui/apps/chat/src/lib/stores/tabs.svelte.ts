@@ -16,6 +16,7 @@
  * - Tab order persists to localStorage and is pruned against the loaded
  *   conversation list on init. The new-chat tab is kept across reloads.
  */
+
 import {
 	CONVERSATION_TABS_LOCALSTORAGE_KEY,
 	NEW_CHAT_TAB_ID,
@@ -23,10 +24,8 @@ import {
 } from '#lib/constants/index.ts';
 import { RouterService } from '#lib/services/router.service.ts';
 import type { TabView } from '#lib/utils/chat-tabs.ts';
-import { goto } from '#lib/utils/navigation.ts';
 import { browser } from '$app/env';
-import { resolve } from '$app/paths';
-import type { ResolvedPathname } from '$app/types';
+import { goto } from '$app/navigation';
 import { untrack } from 'svelte';
 
 export class TabsStore {
@@ -38,9 +37,6 @@ export class TabsStore {
 
 	/** False until init() has read the persisted tabs; save() is a no-op before that */
 	private initialized = false;
-
-	/** Whether the route is still on `current`, false once a page without a tab took over */
-	private onTab = false;
 
 	/** Route synced before init, applied once the persisted tabs are loaded */
 	private pendingTarget: string | null = null;
@@ -69,7 +65,7 @@ export class TabsStore {
 		id: string,
 		isActive: boolean,
 		view: Pick<TabView, 'fallbackHref' | 'hrefFor' | 'ids'> = {
-			fallbackHref: resolve(ROUTES.START),
+			fallbackHref: ROUTES.START,
 			hrefFor: (tabId) => this.hrefFor(tabId),
 			ids: this.openTabs
 		}
@@ -120,8 +116,8 @@ export class TabsStore {
 		if (activeId && ids.includes(activeId)) await goto(view.hrefFor(keepId));
 	}
 
-	hrefFor(id: string): ResolvedPathname {
-		return id === NEW_CHAT_TAB_ID ? resolve(ROUTES.START) : RouterService.chat(id);
+	hrefFor(id: string): string {
+		return id === NEW_CHAT_TAB_ID ? ROUTES.START : RouterService.chat(id);
 	}
 
 	/**
@@ -143,11 +139,6 @@ export class TabsStore {
 			this.syncWithRoute(this.pendingTarget);
 			this.pendingTarget = null;
 		}
-	}
-
-	/** The route left the tabs for a page without one, e.g. Settings. Called when the chat layout goes away. */
-	leaveTabs(): void {
-		this.onTab = false;
 	}
 
 	/**
@@ -181,10 +172,9 @@ export class TabsStore {
 
 	/**
 	 * Sync the tab strip with the route. Called from the chat layout on every
-	 * navigation. A target already open activates its tab, and closes the
-	 * new-chat tab it was reached from; otherwise the tab of the previous
-	 * route now shows it, and only a navigation from a page without a tab
-	 * adds one.
+	 * navigation. A target already open activates its tab; otherwise the tab
+	 * of the previous route now shows it, and only a navigation from a page
+	 * without a tab adds one.
 	 * @param target - Conversation id or `NEW_CHAT_TAB_ID`
 	 */
 	syncWithRoute(target: string): void {
@@ -199,17 +189,10 @@ export class TabsStore {
 			}
 
 			const previous = this.current;
-			const cameFromTab = this.onTab;
 
 			this.current = target;
-			this.onTab = true;
 
-			if (this.openTabs.includes(target)) {
-				// a new chat left for a tab already open has nothing to keep: its draft is restored with the next one
-				if (cameFromTab && previous === NEW_CHAT_TAB_ID) this.removeTabs([NEW_CHAT_TAB_ID]);
-
-				return;
-			}
+			if (this.openTabs.includes(target)) return;
 
 			const idx = previous ? this.openTabs.indexOf(previous) : -1;
 

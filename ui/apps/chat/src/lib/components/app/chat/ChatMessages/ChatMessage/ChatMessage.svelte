@@ -2,27 +2,34 @@
 	import {
 		ChatMessageAssistant,
 		ChatMessageCompaction,
+		ChatMessageMcpPrompt,
 		ChatMessageSynthetic,
 		ChatMessageSystem,
 		ChatMessageUser
 	} from '#lib/components/app/chat/index.ts';
 	import {
 		AGENTIC_TEXT_COPY_SEPARATOR,
-		HUGGING_FACE_ENABLED,
 		REASONING_TAGS,
 		ROUTES,
 		SYSTEM_MESSAGE_PLACEHOLDER
 	} from '#lib/constants/index.ts';
 	import { setChatMessageActionsContext, setChatMessageEditContext } from '#lib/contexts/index.ts';
-	import { AgenticSectionType, MessageRole, MessageType } from '#lib/enums/index.ts';
-	import { extensions, findMessageRenderer } from '#lib/extensions/index.ts';
+	import {
+		AgenticSectionType,
+		AttachmentType,
+		MessageRole,
+		MessageType
+	} from '#lib/enums/index.ts';
 	import { DatabaseService } from '#lib/services/database.service.ts';
-	import { chatStore, conversationsStore, deviceStore, uiStore } from '#lib/stores/index.ts';
-	import type { ChatMessageActions, ChatMessageDeletionInfo } from '#lib/types/index.ts';
+	import { chatStore, conversationsStore, deviceStore } from '#lib/stores/index.ts';
+	import type {
+		ChatMessageActions,
+		ChatMessageDeletionInfo,
+		DatabaseMessageExtraMcpPrompt
+	} from '#lib/types/index.ts';
 	import { parseFilesToMessageExtras } from '#lib/utils/browser-only.ts';
 	import { deriveAgenticSections } from '#lib/utils/index.ts';
-	import { goto } from '#lib/utils/navigation.ts';
-	import { resolve } from '$app/paths';
+	import { goto } from '$app/navigation';
 
 	interface Props {
 		class?: string;
@@ -178,10 +185,9 @@
 			return deletionInfo;
 		},
 		get forkConversation() {
-			const isForkableRole =
-				message.role === MessageRole.USER || message.role === MessageRole.ASSISTANT;
+			const isForkableUser = message.role === MessageRole.USER && !mcpPromptExtra;
 
-			return isForkableRole && messageRenderer?.forkable !== false
+			return isForkableUser || message.role === MessageRole.ASSISTANT
 				? handleForkConversation
 				: undefined;
 		},
@@ -191,7 +197,6 @@
 		setShowForkDialog: (show: boolean) => {
 			showForkDialog = show;
 		},
-		share: HUGGING_FACE_ENABLED ? handleShare : undefined,
 		get showDeleteDialog() {
 			return showDeleteDialog;
 		},
@@ -203,10 +208,21 @@
 		}
 	});
 
-	// an extension can claim a message and draw it in place of the default
-	let messageRenderer = $derived(
-		findMessageRenderer(extensions.contributions('messageRenderers'), message)
-	);
+	let mcpPromptExtra = $derived.by(() => {
+		if (message.role !== MessageRole.USER) return null;
+
+		if (message.content.trim()) return null;
+
+		if (!message.extra || message.extra.length !== 1) return null;
+
+		const extra = message.extra[0];
+
+		if (extra.type === AttachmentType.MCP_PROMPT) {
+			return extra as DatabaseMessageExtraMcpPrompt;
+		}
+
+		return null;
+	});
 
 	$effect(() => {
 		const pendingId = chatStore.pendingEditMessageId;
@@ -225,7 +241,7 @@
 			const conversationDeleted = await chatStore.removeSystemPromptPlaceholder(message.id);
 
 			if (conversationDeleted) {
-				goto(resolve(ROUTES.START));
+				goto(ROUTES.START);
 			}
 
 			return;
@@ -266,7 +282,7 @@
 			const conversationDeleted = await chatStore.removeSystemPromptPlaceholder(message.id);
 
 			if (conversationDeleted) {
-				goto(resolve(ROUTES.START));
+				goto(ROUTES.START);
 			}
 		} else {
 			chatActions.delete(message);
@@ -323,14 +339,6 @@
 		chatActions.forkConversation(message, options);
 	}
 
-	// an agentic turn renders as one message, so a share from it ends at its last step
-	function handleShare() {
-		uiStore.openConversationShare({
-			conversationId: message.convId,
-			messageId: toolMessages.at(-1)?.id ?? message.id
-		});
-	}
-
 	function handleNavigateToSibling(siblingId: string) {
 		chatActions.navigateToSibling(siblingId);
 	}
@@ -354,7 +362,7 @@
 				isEditing = false;
 
 				if (conversationDeleted) {
-					goto(resolve(ROUTES.START));
+					goto(ROUTES.START);
 				} else {
 					focusMainChatForm();
 				}
@@ -417,8 +425,8 @@
 <div>
 	{#if message.role === MessageRole.SYSTEM}
 		<ChatMessageSystem bind:textareaElement class={className} {message} />
-	{:else if messageRenderer}
-		<messageRenderer.component class={className} {message} />
+	{:else if mcpPromptExtra}
+		<ChatMessageMcpPrompt class={className} mcpPrompt={mcpPromptExtra} {message} />
 	{:else if isCompaction}
 		<ChatMessageCompaction class={className} {message} onRegenerate={handleRegenerateCompaction} />
 	{:else if isSynthetic}

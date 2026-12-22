@@ -12,34 +12,14 @@ export enum TooltipSide {
 	TOP = 'top'
 }
 
-/** Keyboard key names for event handling (KeyboardEvent.key / .code). */
+// From ui/apps/chat's src/lib/enums/keyboard.enums.ts: the keys the components handle.
 export enum KeyboardKey {
 	ARROW_DOWN = 'ArrowDown',
 	ARROW_LEFT = 'ArrowLeft',
 	ARROW_RIGHT = 'ArrowRight',
 	ARROW_UP = 'ArrowUp',
-	B_LOWER = 'b',
-	BRACKET_LEFT = 'BracketLeft',
-	BRACKET_RIGHT = 'BracketRight',
-	COMMA = ',',
-	D_LOWER = 'd',
-	D_UPPER = 'D',
-	E_UPPER = 'E',
 	END = 'End',
-	ENTER = 'Enter',
-	ESCAPE = 'Escape',
-	HOME = 'Home',
-	K_LOWER = 'k',
-	M_LOWER = 'm',
-	M_UPPER = 'M',
-	O_LOWER = 'o',
-	O_UPPER = 'O',
-	PAGE_UP = 'PageUp',
-	SPACE = ' ',
-	TAB = 'Tab',
-	W_LOWER = 'w',
-	X_LOWER = 'x',
-	X_UPPER = 'X'
+	HOME = 'Home'
 }
 
 /** Mouse buttons a pointer event reports (MouseEvent.button). */

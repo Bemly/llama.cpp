@@ -1,4 +1,3 @@
-#include "common-context.cuh"
 #include "out-prod.cuh"
 
 #include <cstdint>

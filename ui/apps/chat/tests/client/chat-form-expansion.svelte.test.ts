@@ -1,6 +1,5 @@
 // Guards when the main chat form expands into its large editor and collapses back:
-// only by hand (or for a message put back after a failed send), never on its own while
-// the message is written, and back once it is cleared.
+// on its own once a message asks for it, by hand, and back once it is cleared.
 
 import ChatFormTestWrapper from './components/ChatFormTestWrapper.svelte';
 import { EditorView } from '@codemirror/view';
@@ -65,34 +64,32 @@ describe('ChatForm expansion', () => {
 		}
 	});
 
-	it('stays small for a finished markdown line or a fourth line', async () => {
+	it('expands on a finished markdown line or a fourth line', async () => {
 		const { isExpanded, write } = await renderForm();
 
 		await write('# Title\n');
+		expect(isExpanded()).toBe(true);
+
+		await write('');
 		expect(isExpanded()).toBe(false);
 
 		await write('one\ntwo\nthree\nfour');
-		expect(isExpanded()).toBe(false);
+		expect(isExpanded()).toBe(true);
 	});
 
 	it('stays expanded while the message has text', async () => {
-		const { isExpanded, toggle, write } = await renderForm();
+		const { isExpanded, write } = await renderForm();
 
-		// an empty form is a single row, without the expand button
 		await write('one\ntwo\nthree\nfour');
-		await toggle();
 		await write('one');
 
 		expect(isExpanded()).toBe(true);
 	});
 
-	it('keeps a collapse by hand while the message is written', async () => {
+	it('keeps a collapse by hand until the message is cleared', async () => {
 		const { isExpanded, toggle, write } = await renderForm();
 
 		await write('# Title\n');
-		await toggle();
-		expect(isExpanded()).toBe(true);
-
 		await toggle();
 		await tick();
 		expect(isExpanded()).toBe(false);
@@ -101,16 +98,17 @@ describe('ChatForm expansion', () => {
 		expect(isExpanded()).toBe(false);
 
 		await write('');
-		expect(isExpanded()).toBe(false);
+		await write('# Title\n');
+		expect(isExpanded()).toBe(true);
 	});
 
-	it('leaves a restored draft in the small form', async () => {
+	it('leaves a restored draft in the small form until it is written in', async () => {
 		const { isExpanded, write } = await renderForm('# Title\n\n- item\n');
 
 		expect(isExpanded()).toBe(false);
 
 		await write('# Title\n\n- item\n- another\n');
-		expect(isExpanded()).toBe(false);
+		expect(isExpanded()).toBe(true);
 	});
 
 	it('expands a message put back after a failed send', async () => {
@@ -122,15 +120,6 @@ describe('ChatForm expansion', () => {
 		await tick();
 
 		expect(isExpanded()).toBe(true);
-	});
-
-	it('keeps a one-line message put back after a failed send small', async () => {
-		const { component, isExpanded } = await renderForm('hi');
-
-		component.expandForMessage();
-		await tick();
-
-		expect(isExpanded()).toBe(false);
 	});
 
 	it('expands on a phone only by hand', async () => {
@@ -146,10 +135,9 @@ describe('ChatForm expansion', () => {
 	});
 
 	it('starts collapsed in another conversation', async () => {
-		const { isExpanded, toggle, write } = await renderForm();
+		const { isExpanded, write } = await renderForm();
 
 		await write('# Title\n');
-		await toggle();
 		expect(isExpanded()).toBe(true);
 
 		conversationsStore.activeConversation = { id: 'other' } as DatabaseConversation;

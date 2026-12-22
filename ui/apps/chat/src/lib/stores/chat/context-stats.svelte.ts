@@ -6,7 +6,6 @@
  * and live processing state while streaming (chatStore).
  */
 
-import { MS_PER_SECOND } from '#lib/constants/index.ts';
 import { MessageRole, MessageType } from '#lib/enums/index.ts';
 // direct imports between stores, not via the barrel, to avoid circular deps
 import { agenticStore } from '#lib/stores/agentic/index.svelte.ts';
@@ -20,7 +19,6 @@ import type {
 	ChatMessageTimings,
 	DatabaseMessage
 } from '#lib/types/index.ts';
-import { percentOfContext } from '#lib/utils/index.ts';
 
 interface LiveStats {
 	freshTokens: number;
@@ -35,8 +33,6 @@ interface AssistantTimingsSummary {
 	cacheTotal: number;
 	output: number;
 	outputMs: number;
-	/** Milliseconds spent reading prompts: the prefill side of the same run. */
-	promptMs: number;
 	read: number;
 }
 
@@ -54,7 +50,6 @@ function summarizeAssistantTimings(messages: DatabaseMessage[]): AssistantTiming
 	let cacheTotal = 0;
 	let output = 0;
 	let outputMs = 0;
-	let promptMs = 0;
 
 	for (const m of messages) {
 		// A stamped compaction node carries the prompt timings of the reduced
@@ -78,10 +73,9 @@ function summarizeAssistantTimings(messages: DatabaseMessage[]): AssistantTiming
 		cacheTotal += m.timings.cache_n ?? 0;
 		output += m.timings.predicted_n ?? 0;
 		outputMs += m.timings.predicted_ms ?? 0;
-		promptMs += m.timings.prompt_ms ?? 0;
 	}
 
-	return { cacheTotal, lastAgenticLlm, lastTimings, output, outputMs, promptMs, read };
+	return { cacheTotal, lastAgenticLlm, lastTimings, output, outputMs, read };
 }
 
 function deriveLiveStats(state: ApiProcessingState | null): LiveStats | null {
@@ -120,16 +114,9 @@ class ContextStatsStore {
 		if (liveLlm) {
 			const outputMs = liveLlm.predicted_ms;
 			const averageTokensPerSecond =
-				outputMs > 0 && liveLlm.predicted_n > 0
-					? (liveLlm.predicted_n / outputMs) * MS_PER_SECOND
-					: null;
-			const averagePrefillTokensPerSecond =
-				liveLlm.prompt_ms > 0 && liveLlm.prompt_n > 0
-					? (liveLlm.prompt_n / liveLlm.prompt_ms) * MS_PER_SECOND
-					: null;
+				outputMs > 0 && liveLlm.predicted_n > 0 ? (liveLlm.predicted_n / outputMs) * 1000 : null;
 
 			return {
-				averagePrefillTokensPerSecond,
 				averageTokensPerSecond,
 				cacheTotal: 0,
 				output: liveLlm.predicted_n,
@@ -137,22 +124,17 @@ class ContextStatsStore {
 			};
 		}
 
-		const { cacheTotal, lastAgenticLlm, output, outputMs, promptMs, read } = this.assistantTimings;
+		const { cacheTotal, lastAgenticLlm, output, outputMs, read } = this.assistantTimings;
 
 		// Agentic sessions stamp the same agentic.llm totals onto every
 		// assistant message; cache_n is never per-turn so cache_total stays 0.
 		if (lastAgenticLlm) {
 			const averageTokensPerSecond =
 				lastAgenticLlm.predicted_ms > 0 && lastAgenticLlm.predicted_n > 0
-					? (lastAgenticLlm.predicted_n / lastAgenticLlm.predicted_ms) * MS_PER_SECOND
-					: null;
-			const averagePrefillTokensPerSecond =
-				lastAgenticLlm.prompt_ms > 0 && lastAgenticLlm.prompt_n > 0
-					? (lastAgenticLlm.prompt_n / lastAgenticLlm.prompt_ms) * MS_PER_SECOND
+					? (lastAgenticLlm.predicted_n / lastAgenticLlm.predicted_ms) * 1000
 					: null;
 
 			return {
-				averagePrefillTokensPerSecond,
 				averageTokensPerSecond,
 				cacheTotal: 0,
 				output: lastAgenticLlm.predicted_n ?? 0,
@@ -160,15 +142,11 @@ class ContextStatsStore {
 			};
 		}
 
-		const averageTokensPerSecond =
-			outputMs > 0 && output > 0 ? (output / outputMs) * MS_PER_SECOND : null;
-		const averagePrefillTokensPerSecond =
-			promptMs > 0 && read > 0 ? (read / promptMs) * MS_PER_SECOND : null;
+		const averageTokensPerSecond = outputMs > 0 && output > 0 ? (output / outputMs) * 1000 : null;
 
-		return { averagePrefillTokensPerSecond, averageTokensPerSecond, cacheTotal, output, read };
+		return { averageTokensPerSecond, cacheTotal, output, read };
 	});
 
-	averagePrefillTokensPerSecond = $derived(this.cumulative.averagePrefillTokensPerSecond);
 	averageTokensPerSecond = $derived(this.cumulative.averageTokensPerSecond);
 
 	contextTotal = $derived.by(() => {
@@ -209,7 +187,11 @@ class ContextStatsStore {
 		this.contextTotal !== null ? this.contextTotal - this.contextUsed : null
 	);
 
-	contextPercent = $derived(percentOfContext(this.contextUsed, this.contextTotal));
+	contextPercent = $derived.by(() => {
+		if (this.contextTotal === null || this.contextTotal <= 0) return null;
+
+		return Math.round((this.contextUsed / this.contextTotal) * 100);
+	});
 
 	cumulativeCacheTotal = $derived(this.cumulative.cacheTotal);
 
@@ -238,9 +220,8 @@ class ContextStatsStore {
 			(!serverStore.isRouterMode || modelsStore.isModelLoaded(this.activeModelId))
 	);
 
-	// loading as the server reports it too, not only a load this page started
 	isActiveModelLoading = $derived(
-		this.activeModelId !== null && modelsStore.isModelLoading(this.activeModelId)
+		this.activeModelId !== null && modelsStore.status.isOperationInProgress(this.activeModelId)
 	);
 
 	kvTotal = $derived(this.currentRead + this.currentOutput);

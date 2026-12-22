@@ -1,5 +1,3 @@
-#include "common-context.cuh"
-#include "common-fastdiv.cuh"
 #include "pad_reflect_1d.cuh"
 
 static __global__ __launch_bounds__(CUDA_PAD_REFLECT_1D_BLOCK_SIZE, 1) void

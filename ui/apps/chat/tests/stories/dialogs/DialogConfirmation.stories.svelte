@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import { Trash2 } from '@lucide/svelte';
 	import { defineMeta } from '@storybook/addon-svelte-csf';
 	import { DialogConfirmation } from '#lib/components/app/index.ts';
 
@@ -33,6 +34,7 @@
 		bind:open={destructiveOpen}
 		confirmText="Delete"
 		description="This conversation and its messages will be removed from this browser."
+		icon={Trash2}
 		onCancel={() => (destructiveOpen = false)}
 		onConfirm={() => (destructiveOpen = false)}
 		title="Delete conversation?"

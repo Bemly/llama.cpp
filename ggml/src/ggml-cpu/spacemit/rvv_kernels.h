@@ -9,7 +9,7 @@
 
 namespace spacemit_kernels {
 
-template <typename T, typename U> constexpr auto div_round_up(T up, U down) {
+constexpr auto div_round_up(auto up, auto down) {
     return (up + down - 1) / down;
 }
 

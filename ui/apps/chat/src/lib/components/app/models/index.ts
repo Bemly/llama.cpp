@@ -42,7 +42,7 @@ export { default as ModelBadge } from './ModelBadge.svelte';
  *
  * Displays a model ID with optional org name, parameter badges, quantization,
  * aliases, and tags. Supports raw mode to show the unprocessed model name.
- * Respects the user's Model names setting: raw names show the full identifier.
+ * Respects the user's `showRawModelNames` setting.
  */
 export { default as ModelCapabilities } from './ModelCapabilities.svelte';
 export { default as ModelContext } from './ModelContext.svelte';

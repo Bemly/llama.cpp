@@ -1,6 +1,6 @@
 <script lang="ts">
 	import ModelsDiscoverChatTemplateDialog from './ModelsDiscoverChatTemplateDialog.svelte';
-	import { MetadataChip, MetadataChips } from '@ggml-org/llama-ui/app/metadata';
+	import ModelsDiscoverDetailsMetadataItem from './ModelsDiscoverDetailsMetadataItem.svelte';
 	import { Button } from '@ggml-org/llama-ui/ui/button';
 	import { MessageSquareCode } from '@lucide/svelte';
 	import { modelsDiscoverStore } from '#lib/stores/index.ts';
@@ -13,11 +13,9 @@
 		details: HfModelDetailInfo;
 		gguf?: HfModelGguf;
 		licenseTag: string | null;
-		/** Leaner pane for a narrow host such as Search: no Hugging Face link, no description. */
-		compact?: boolean;
 	}
 
-	let { compact = false, details, gguf, licenseTag, modelId }: Props = $props();
+	let { details, gguf, licenseTag, modelId }: Props = $props();
 
 	// Catalog family description when curated, else the HF card description.
 	let description = $derived(
@@ -27,22 +25,28 @@
 	let chatTemplateOpen = $state(false);
 </script>
 
-{#if description && !compact}
+{#if description}
 	<p class="text-body-sm text-muted-foreground">{description}</p>
 {/if}
 
 <!-- Metadata chips: label | value pairs, matching the HF model page style -->
-<MetadataChips>
+<div class="flex flex-wrap items-center gap-1.5">
 	{#if gguf?.total}
-		<MetadataChip label="Model size" value="{formatParameters(gguf.total)} params" />
+		<ModelsDiscoverDetailsMetadataItem
+			label="Model size"
+			value="{formatParameters(gguf.total)} params"
+		/>
 	{/if}
 
 	{#if gguf?.context_length}
-		<MetadataChip label="Context" value={gguf.context_length.toLocaleString()} />
+		<ModelsDiscoverDetailsMetadataItem
+			label="Context"
+			value={gguf.context_length.toLocaleString()}
+		/>
 	{/if}
 
 	{#if gguf?.architecture}
-		<MetadataChip label="Architecture" value={gguf.architecture} />
+		<ModelsDiscoverDetailsMetadataItem label="Architecture" value={gguf.architecture} />
 	{/if}
 
 	{#if gguf?.chat_template}
@@ -58,7 +62,7 @@
 	{/if}
 
 	{#if licenseTag}
-		<MetadataChip label="License" value={licenseTag} />
+		<ModelsDiscoverDetailsMetadataItem label="License" value={licenseTag} />
 	{/if}
 
 	{#if details.gated === true}
@@ -68,7 +72,7 @@
 			gated
 		</span>
 	{/if}
-</MetadataChips>
+</div>
 
 {#if gguf?.chat_template}
 	<ModelsDiscoverChatTemplateDialog

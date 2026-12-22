@@ -6,7 +6,6 @@
 		ChatAttachmentsPreviewThumbnailStrip
 	} from '#lib/components/app/index.ts';
 	import { UI_DATA_ATTRS } from '#lib/constants/index.ts';
-	import { extensions, findAttachmentRenderer } from '#lib/extensions/index.ts';
 	import { modelsStore } from '#lib/stores/index.ts';
 	import {
 		createBase64DataUrl,
@@ -15,6 +14,8 @@
 		getLanguageFromFilename,
 		isAudioFile,
 		isImageFile,
+		isMcpPrompt,
+		isMcpResource,
 		isPdfFile,
 		isTextFile,
 		isVideoFile
@@ -50,11 +51,9 @@
 		uploadedFiles = []
 	}: Props = $props();
 
-	// items an extension draws are shown by that extension, not here
-	let attachmentRenderers = $derived(extensions.contributions('attachmentRenderers'));
 	let allItems = $derived(
 		getAttachmentDisplayItems({ attachments, uploadedFiles })
-			.filter((item) => !findAttachmentRenderer(attachmentRenderers, item))
+			.filter((item) => !isMcpPrompt(item) && !isMcpResource(item))
 			.map(
 				(item): PreviewItem => ({
 					...item,

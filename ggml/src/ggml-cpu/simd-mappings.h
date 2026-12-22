@@ -97,27 +97,16 @@ extern "C" {
             /* in */   "f"(f));
         return r;
     }
-#endif
-
-#if defined(__riscv) && (defined(__riscv_zfhmin) || defined(__riscv_zvfhmin))
-    // _Float16 is not ISO C before C23
-    __extension__ typedef _Float16 ggml_riscv_f16_t;
-
-    static inline ggml_riscv_f16_t riscv_load_f16(const void * p) {
-        ggml_riscv_f16_t hf;
-        memcpy(&hf, p, sizeof(hf));
-        return hf;
-    }
-#endif
-
-#if defined(__riscv) && defined(__riscv_zfhmin)
+#elif defined(__riscv) && defined(__riscv_zfhmin)
     static inline float riscv_compute_fp16_to_fp32(ggml_fp16_t h) {
-        return riscv_load_f16(&h);
+        _Float16 hf;
+        memcpy(&hf, &h, sizeof(ggml_fp16_t));
+        return hf;
     }
 
     static inline ggml_fp16_t riscv_compute_fp32_to_fp16(float f) {
         ggml_fp16_t res;
-        ggml_riscv_f16_t hf = (ggml_riscv_f16_t)f;
+        _Float16 hf = (_Float16)f;
         memcpy(&res, &hf, sizeof(ggml_fp16_t));
         return res;
     }

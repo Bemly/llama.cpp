@@ -4,10 +4,6 @@
 	import { Checkbox } from '@ggml-org/llama-ui/ui/checkbox';
 	import { ScrollArea } from '@ggml-org/llama-ui/ui/scroll-area';
 	import { UI_DATA_ATTRS } from '#lib/constants/index.ts';
-	import {
-		conversationLabel,
-		useConversationSearch
-	} from '#lib/hooks/use-conversation-search.svelte.ts';
 	import { useMarqueeSelection } from '#lib/hooks/use-marquee-selection.svelte.ts';
 	import { SvelteSet } from 'svelte/reactivity';
 
@@ -29,14 +25,20 @@
 		onConfirm
 	}: Props = $props();
 
-	const search = useConversationSearch(() => conversations);
+	let searchQuery = $state('');
 	let selectedIds = $state.raw<SvelteSet<string>>(getInitialSelectedIds());
 
 	function getInitialSelectedIds(): SvelteSet<string> {
 		return new SvelteSet(conversations.map((c) => c.id));
 	}
 
-	let filteredConversations = $derived(search.filtered);
+	let filteredConversations = $derived(
+		conversations.filter((conv) => {
+			const name = conv.name || 'Untitled conversation';
+
+			return name.toLowerCase().includes(searchQuery.toLowerCase());
+		})
+	);
 
 	let orderedIds = $derived(filteredConversations.map((c) => c.id));
 
@@ -75,7 +77,7 @@
 
 	function handleCancel() {
 		selectedIds = getInitialSelectedIds();
-		search.query = '';
+		searchQuery = '';
 		marquee.reset();
 
 		onCancel();
@@ -83,18 +85,18 @@
 
 	export function reset() {
 		selectedIds = getInitialSelectedIds();
-		search.query = '';
+		searchQuery = '';
 		marquee.reset();
 	}
 </script>
 
 <div class="space-y-4">
-	<SearchInput bind:value={search.query} placeholder="Search conversations..." />
+	<SearchInput bind:value={searchQuery} placeholder="Search conversations..." />
 
 	<div class="flex items-center justify-between text-body-sm text-muted-foreground">
 		<span>
 			{selectedIds.size} of {conversations.length} selected
-			{#if search.query}
+			{#if searchQuery}
 				({filteredConversations.length} shown)
 			{/if}
 		</span>
@@ -104,7 +106,7 @@
 		<ScrollArea class="h-100">
 			<table class="w-full">
 				<thead class="sticky top-0 z-10 bg-muted">
-					<tr class="border-b border-divider">
+					<tr class="border-b">
 						<th class="w-12 p-3 text-left">
 							<Checkbox
 								checked={allSelected}
@@ -123,8 +125,8 @@
 					{#if filteredConversations.length === 0}
 						<tr>
 							<td class="p-8 text-center text-body-sm text-muted-foreground" colspan="3">
-								{#if search.query}
-									No conversations found matching "{search.query}"
+								{#if searchQuery}
+									No conversations found matching "{searchQuery}"
 								{:else}
 									No conversations available
 								{/if}
@@ -134,7 +136,7 @@
 						{#each filteredConversations as conv (conv.id)}
 							{@const checked = selectedIds.has(conv.id)}
 							<tr
-								class="cursor-pointer border-b border-divider transition-colors hover:bg-muted/50 {checked
+								class="cursor-pointer border-b transition-colors hover:bg-muted/50 {checked
 									? 'bg-muted/75'
 									: ''}"
 								{...{ [UI_DATA_ATTRS.CONVERSATION_ROW]: conv.id }}
@@ -153,8 +155,8 @@
 								</td>
 
 								<td class="p-3 text-body-sm">
-									<div class="max-w-68 truncate" title={conversationLabel(conv)}>
-										{conversationLabel(conv)}
+									<div class="max-w-68 truncate" title={conv.name || 'Untitled conversation'}>
+										{conv.name || 'Untitled conversation'}
 									</div>
 								</td>
 

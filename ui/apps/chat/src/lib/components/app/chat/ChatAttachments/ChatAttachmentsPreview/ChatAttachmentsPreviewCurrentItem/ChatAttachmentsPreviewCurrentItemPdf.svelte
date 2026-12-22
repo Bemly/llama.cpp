@@ -5,11 +5,9 @@
 	import { SyntaxHighlightedCode } from '#lib/components/app/index.ts';
 	import { ICON_CLASS_DEFAULT, PDF_AS_IMAGES_LEGACY_CONTENT_REGEX } from '#lib/constants/index.ts';
 	import { AttachmentType, MimeTypeApplication, PdfViewMode } from '#lib/enums/index.ts';
-	import { settingsStore } from '#lib/stores/settings/index.svelte.ts';
 	import type { ChatAttachmentDisplayItem } from '#lib/types/index.ts';
-	import { convertPdfToImage, convertPdfToText } from '#lib/utils/browser-only.ts';
+	import { convertPDFToImage, convertPDFToText } from '#lib/utils/browser-only.ts';
 	import { getLanguageFromFilename } from '#lib/utils/index.ts';
-	import { clampPdfDpi } from '#lib/utils/pdf-dpi.ts';
 
 	interface Props {
 		currentItem: ChatAttachmentDisplayItem | null;
@@ -25,9 +23,7 @@
 	let pdfViewMode = $state<PdfViewMode>(PdfViewMode.PAGES);
 	let pdfImages = $state<string[]>([]);
 	let pdfImagesLoading = $state(false);
-	// DPI the last fresh render (or failed attempt) used; stored attachment images are shown as-is
-	let pdfImagesDpi = $state<number | null>(null);
-	// a failure stays on screen: the effect does not retry while an error is set at the current DPI
+	// a failure stays on screen: the effect does not retry while an error is set
 	let pdfImagesError = $state<string | null>(null);
 	let pdfText = $state<string | null>(null);
 	let pdfTextLoading = $state(false);
@@ -68,7 +64,7 @@
 	}
 
 	async function loadPdfImages() {
-		if (!currentItem) return;
+		if (pdfImages.length > 0 || pdfImagesLoading || !currentItem) return;
 
 		if (
 			currentItem.attachment?.type === AttachmentType.PDF &&
@@ -79,16 +75,9 @@
 			return;
 		}
 
-		const dpi = clampPdfDpi(settingsStore.config.pdfDpi);
-
-		if (pdfImagesLoading) return;
-
-		if (pdfImages.length > 0 && pdfImagesDpi === dpi) return;
-
-		if (pdfImagesError && pdfImagesDpi === dpi) return;
+		if (pdfImagesError) return;
 
 		pdfImagesLoading = true;
-		pdfImagesError = null;
 
 		try {
 			const file = getPdfFile();
@@ -97,12 +86,10 @@
 				throw new Error('No PDF file available for conversion');
 			}
 
-			pdfImages = await convertPdfToImage(file, dpi);
+			pdfImages = await convertPDFToImage(file);
 		} catch (error) {
 			pdfImagesError = error instanceof Error ? error.message : 'Failed to load PDF images';
 		} finally {
-			// remember the attempt even on failure, so a DPI change is the one retry
-			pdfImagesDpi = dpi;
 			pdfImagesLoading = false;
 		}
 	}
@@ -127,7 +114,7 @@
 				throw new Error('No PDF file available for text extraction');
 			}
 
-			pdfText = await convertPdfToText(file);
+			pdfText = await convertPDFToText(file);
 		} catch (error) {
 			pdfTextError = error instanceof Error ? error.message : 'Failed to extract PDF text';
 		} finally {
@@ -136,9 +123,6 @@
 	}
 
 	$effect(() => {
-		// reaching the DPI here re-runs the effect when the setting changes
-		void settingsStore.config.pdfDpi;
-
 		if (pdfViewMode === PdfViewMode.PAGES) {
 			loadPdfImages();
 		} else {

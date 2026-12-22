@@ -1,46 +1,34 @@
 <script lang="ts">
 	import { ChatForm } from '#lib/components/app/index.ts';
-	import { SYSTEM_MESSAGE_PLACEHOLDER } from '#lib/constants/index.ts';
-	import { MessageRole } from '#lib/enums/index.ts';
+	import { SETTINGS_KEYS } from '#lib/constants/index.ts';
 	import { useDraftMessages } from '#lib/hooks/use-draft-messages.svelte.ts';
-	import { chatStore, conversationsStore, deviceStore, serverStore } from '#lib/stores/index.ts';
-	import type { DatabaseMessageExtra } from '#lib/types/index.ts';
+	import { deviceStore, settingsStore } from '#lib/stores/index.ts';
 	import { hapticTap, shouldTypeToFocus } from '#lib/utils/index.ts';
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { onMount, tick, untrack } from 'svelte';
+	import { onMount, tick } from 'svelte';
 
 	interface Props {
 		class?: string;
 		disabled?: boolean;
-		/** An attachment is on its way (a mentioned file being read): sending waits for it. */
-		isAttaching?: boolean;
 		isLoading?: boolean;
 		onFileRemove?: (fileId: string) => void;
-		onFileMention?: (path: string) => void;
 		onFileUpload?: (files: File[]) => void;
-		/** The message being written, on each change. Not the system message edited in its place. */
-		onMessageChange?: (message: string) => void;
-		onSend?: (
-			message: string,
-			files?: ChatUploadedFile[],
-			attachments?: DatabaseMessageExtra[]
-		) => Promise<boolean>;
+		onSend?: (message: string, files?: ChatUploadedFile[]) => Promise<boolean>;
 		onStop?: () => void;
+		onSystemPromptAdd?: (draft: { message: string; files: ChatUploadedFile[] }) => void;
 		uploadedFiles?: ChatUploadedFile[];
 	}
 
 	let {
 		class: className,
 		disabled = false,
-		isAttaching = false,
 		isLoading = false,
-		onFileMention,
 		onFileRemove,
 		onFileUpload,
-		onMessageChange,
 		onSend,
 		onStop,
+		onSystemPromptAdd,
 		uploadedFiles = $bindable([])
 	}: Props = $props();
 
@@ -56,63 +44,31 @@
 
 		if (!formEl) return;
 
-		// Every write restyles the whole conversation, so it happens only when the rounded height
-		// changes, on the chat screen around the last assistant message that reads it, and in the
-		// next frame: written from this observer, the stick-to-bottom's observer reading the page
-		// height right after would force that restyle and a layout on the spot
-		const heightTarget = formEl.closest<HTMLElement>('.chat-screen') ?? document.documentElement;
-
-		let heightFrame: number | null = null;
-		let lastFormHeight = -1;
-
 		const updateHeight = () => {
-			heightFrame = null;
-
 			const height = Math.round(formEl.getBoundingClientRect().height);
 
-			if (height === lastFormHeight) return;
-
-			lastFormHeight = height;
-			heightTarget.style.setProperty('--chat-form-height', `${height}px`);
+			document.documentElement.style.setProperty('--chat-form-height', `${height}px`);
 		};
 
 		updateHeight();
 
-		const resizeObserver = new ResizeObserver(() => {
-			heightFrame ??= requestAnimationFrame(updateHeight);
-		});
+		const resizeObserver = new ResizeObserver(updateHeight);
 
 		resizeObserver.observe(formEl);
 
 		return () => {
 			resizeObserver.disconnect();
-
-			if (heightFrame !== null) cancelAnimationFrame(heightFrame);
-
-			heightTarget.style.removeProperty('--chat-form-height');
+			document.documentElement.style.removeProperty('--chat-form-height');
 		};
 	});
-	$effect(() => {
-		const text = message;
-
-		if (!isSystemMode) untrack(() => onMessageChange?.(text));
-	});
-
-	let hasLoadingAttachments = $derived(isAttaching || uploadedFiles.some((f) => f.isLoading));
+	let hasLoadingAttachments = $derived(uploadedFiles.some((f) => f.isLoading));
 	let message = $state('');
-	// attachments already processed for sending, e.g. those of a queued message handed back
-	let attachments = $state<DatabaseMessageExtra[]>([]);
 	let previousIsLoading = $derived(isLoading);
 
-	let isSystemMode = $state(false);
-	let stashedDraft = $state<{ files: ChatUploadedFile[]; message: string } | null>(null);
-
 	const { clearDraft } = useDraftMessages({
-		getAttachments: () => attachments,
 		getChatId: () => chatId,
-		getFiles: () => (isSystemMode ? (stashedDraft?.files ?? []) : uploadedFiles),
-		getMessage: () => (isSystemMode ? (stashedDraft?.message ?? '') : message),
-		setAttachments: (a) => (attachments = a),
+		getFiles: () => uploadedFiles,
+		getMessage: () => message,
 		setFiles: (f) => (uploadedFiles = f),
 		setMessage: (m) => (message = m)
 	});
@@ -122,15 +78,7 @@
 	}
 
 	async function handleSubmit() {
-		if (isSystemMode) return handleSystemSubmit();
-
-		if (
-			(!message.trim() && uploadedFiles.length === 0 && attachments.length === 0) ||
-			disabled ||
-			hasLoadingAttachments ||
-			// typing is fine while the server connects, sending waits for it
-			serverStore.isConnecting
-		)
+		if ((!message.trim() && uploadedFiles.length === 0) || disabled || hasLoadingAttachments)
 			return;
 
 		if (!chatFormRef?.checkModelSelected()) return;
@@ -141,67 +89,24 @@
 
 		const messageToSend = message.trim();
 		const filesToSend = [...uploadedFiles];
-		const attachmentsToSend = [...attachments];
 
 		message = '';
 		uploadedFiles = [];
-		attachments = [];
 		clearDraft();
 
 		// called in the same task: the page still sees the form as it was sent (expanded or not)
-		const success = await onSend?.(messageToSend, filesToSend, attachmentsToSend);
+		const success = await onSend?.(messageToSend, filesToSend);
 
 		if (!success) {
 			message = messageToSend;
 			uploadedFiles = filesToSend;
-			attachments = attachmentsToSend;
 			await tick();
 			chatFormRef?.expandForMessage();
 		}
 	}
 
-	// The form itself turns into the system message editor, whether or not the conversation
-	// shows its system message
-
 	function handleSystemPromptClick() {
-		const existing = conversationsStore.activeMessages.find((m) => m.role === MessageRole.SYSTEM);
-
-		stashedDraft = { files: uploadedFiles, message };
-		const current = conversationsStore.activeConversation
-			? existing?.content
-			: chatStore.pendingSystemMessage;
-
-		message = current && current !== SYSTEM_MESSAGE_PLACEHOLDER ? current : '';
-		uploadedFiles = [];
-		isSystemMode = true;
-		void tick().then(() => chatFormRef?.focus());
-	}
-
-	function exitSystemMode(restoreDraft: boolean) {
-		isSystemMode = false;
-
-		if (restoreDraft && stashedDraft) {
-			message = stashedDraft.message;
-			uploadedFiles = stashedDraft.files;
-		}
-
-		stashedDraft = null;
-		void tick().then(() => chatFormRef?.focus());
-	}
-
-	async function handleSystemSubmit() {
-		const content = message.trim();
-
-		if (!content) return;
-
-		const draft = stashedDraft ?? { files: [], message: '' };
-
-		isSystemMode = false;
-		stashedDraft = null;
-		message = draft.message;
-		uploadedFiles = draft.files;
-
-		await chatStore.saveSystemPrompt(content);
+		onSystemPromptAdd?.({ files: uploadedFiles, message });
 	}
 
 	function handleUploadedFileRemove(fileId: string) {
@@ -225,12 +130,6 @@
 	// Typing while nothing takes text starts the message: focused during keydown, the
 	// character the key types lands in the form
 	function handleWindowKeydown(event: KeyboardEvent) {
-		if (isSystemMode && event.key === 'Escape') {
-			exitSystemMode(true);
-
-			return;
-		}
-
 		if (disabled || deviceStore.isMobile || !shouldTypeToFocus(event)) return;
 
 		chatFormRef?.focus();
@@ -264,21 +163,15 @@
 		bind:this={chatFormRef}
 		bind:uploadedFiles
 		bind:value={message}
-		attachments={isSystemMode ? [] : attachments}
 		class="mx-auto max-w-3xl {className}"
 		{disabled}
 		expandable
 		{isLoading}
-		onAttachmentRemove={(index) => (attachments = attachments.filter((_, i) => i !== index))}
-		onFileMention={isSystemMode ? undefined : onFileMention}
 		onFilesAdd={handleFilesAdd}
 		{onStop}
 		onSubmit={handleSubmit}
-		onSystemModeExit={() => exitSystemMode(true)}
 		onSystemPromptClick={handleSystemPromptClick}
 		onUploadedFileRemove={handleUploadedFileRemove}
-		placeholder={isSystemMode ? 'System message...' : undefined}
-		showBackgroundTasks
-		systemMode={isSystemMode}
+		singleRow={settingsStore.config[SETTINGS_KEYS.SINGLE_ROW_CHAT_FORM] !== false}
 	/>
 </div>

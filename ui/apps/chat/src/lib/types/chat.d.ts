@@ -1,4 +1,4 @@
-import type { ApiChatCompletionToolCall, ApiChatMessageData } from './api';
+import type { ApiChatCompletionToolCall } from './api';
 import type { DatabaseMessage, DatabaseMessageExtra } from './database';
 import type {
 	AttachmentAction,
@@ -9,7 +9,6 @@ import type {
 	FileMentionEntryType,
 	MessageRole
 } from '#lib/enums/index.ts';
-import type { ComposerCommand } from '#lib/extensions/points/composer.ts';
 import type { Component } from 'svelte';
 
 /**
@@ -41,8 +40,6 @@ export interface ChatUploadedFile {
 	type: string;
 	file: File;
 	preview?: string;
-	/** Pages of a PDF whose first page `preview` shows, so a thumbnail can count the rest. */
-	pdfPageCount?: number;
 	textContent?: string;
 	mcpPrompt?: {
 		serverName: string;
@@ -53,8 +50,6 @@ export interface ChatUploadedFile {
 	loadError?: string;
 	/** A voice message recorded in the chat form. */
 	voice?: ChatUploadedVoice;
-	/** Path of the server file an `@` mention attached: the attachment lives as long as the mention. */
-	mentionPath?: string;
 }
 
 /** What a voice message recorded in the chat form carries besides its WAV file. */
@@ -144,14 +139,9 @@ export interface ChatMessageAgenticTurnStats {
 }
 
 export interface ChatMessageToolCallTiming {
-	/** The call's id; older messages lack it and the wall-clock times. */
-	id?: string;
 	name: string;
 	duration_ms: number;
 	success: boolean;
-	/** Wall-clock start and end (ms since epoch), waits for approval included. */
-	startedAt?: number;
-	endedAt?: number;
 }
 
 /**
@@ -161,6 +151,7 @@ export interface ChatStreamCallbacks {
 	onChunk?: (chunk: string) => void;
 	onReasoningChunk?: (chunk: string) => void;
 	onToolCallsStreaming?: (toolCalls: ApiChatCompletionToolCall[]) => void;
+	onAttachments?: (messageId: string, extras: DatabaseMessageExtra[]) => void;
 	onModel?: (model: string) => void;
 	onCompletionId?: (id: string) => void;
 	onTimings?: (timings?: ChatMessageTimings, promptProgress?: ChatMessagePromptProgress) => void;
@@ -185,13 +176,6 @@ export interface ChatStreamCallbacks {
 	onFlowComplete?: (timings?: ChatMessageTimings) => void;
 	onError?: (error: Error) => void;
 	onTurnComplete?: (intermediateTimings: ChatMessageTimings) => void;
-	/**
-	 * Before each step of the run, with the last request's timings: resolve the messages the step
-	 * sends instead, e.g. once the conversation was compacted, or nothing to send them as they are.
-	 */
-	prepareTurn?: (
-		lastTimings: ChatMessageTimings | undefined
-	) => Promise<ApiChatMessageData[] | undefined>;
 }
 
 /**
@@ -204,7 +188,7 @@ export interface ErrorDialogState {
 }
 
 /**
- * Live processing stats during prefill
+ * Live processing stats during prompt evaluation
  */
 export interface LiveProcessingStats {
 	tokensProcessed: number;
@@ -249,44 +233,33 @@ export interface FileMentionEntry {
 	type: FileMentionEntryType;
 }
 
-/** What gates the built-in slash commands. */
+/**
+ * A slash command surfaced by the `/` command picker. `disabled` marks a
+ * command whose backing capability is unavailable (e.g. `/prompt` when no
+ * MCP server exposes prompts): visible but greyed out and not selectable.
+ */
 export interface ChatCommandsOptions {
 	/** Gates `/compact`. */
 	canCompact: () => boolean;
 	/** Gates `/model`. */
 	showModelSelector: boolean;
+	/** Gates `/prompt`. */
+	hasPrompts: () => boolean;
 	/** Gates `/cwd`. */
 	hasCwdTools: () => boolean;
-	/** Gates `/system-message`. */
-	canEditSystemMessage: () => boolean;
 }
 
-interface ChatFormCommandBase {
+/** Protocol-level verbs accepted by the realtime inference control endpoint. Mirrors `CONTROL_ACTION`. */
+export type ControlAction = 'reasoning_end';
+
+export interface ChatFormCommand {
 	name: string;
 	description: string;
 	/** Extra search terms that should match this command in the picker. */
 	keywords?: string[];
-	disabled: boolean;
-	/** Takes an argument after a space (`/cwd ~/git`); the others end at their name. */
-	takesArgument?: boolean;
-}
-
-/** A built-in slash command: the chat form knows what its `action` does. */
-interface ChatFormBuiltInCommand extends ChatFormCommandBase {
 	action: ChatFormCommandAction;
+	disabled: boolean;
 }
-
-/** A slash command an extension contributes: it brings what it does. */
-interface ChatFormContributedCommand extends ChatFormCommandBase {
-	run: ComposerCommand['run'];
-}
-
-/**
- * A slash command surfaced by the `/` command picker. `disabled` marks a
- * command whose backing capability is unavailable (e.g. `/cwd` when no
- * tool uses a working directory): visible but greyed out and not selectable.
- */
-export type ChatFormCommand = ChatFormBuiltInCommand | ChatFormContributedCommand;
 
 /**
  * Data shown in the message delete confirmation dialog.
@@ -347,8 +320,6 @@ export interface ChatMessageActionsContext {
 	setShowForkDialog: (show: boolean) => void;
 	navigateToSibling: (siblingId: string) => void;
 	forkConversation?: (options: { name: string; includeAttachments: boolean }) => void;
-	/** Shares the conversation up to this message; absent in a build without sharing. */
-	share?: () => void;
 }
 
 export interface ChatMessageEditState {
@@ -394,21 +365,9 @@ export interface ChatFormActionsContext {
 	readonly hasVideoModality: boolean;
 	readonly hasVisionModality: boolean;
 	onFileUpload?: () => void;
-	/** Adds files picked outside the form's own file input, such as the camera or photo library. */
-	onFilesSelect?: (files: File[]) => void;
 	onSystemPromptClick?: () => void;
-	/** Called as the + menu opens. */
-	onAddMenuOpen?: () => void;
-	/** Opens the tools panel under the chat form; set where the + menu offers it. */
-	onToolsClick?: () => void;
 	/** Opens the working directory picker; set where the + menu offers it. */
 	onWorkingDirectoryClick?: () => void;
 	/** The working directory's name in the + menu, or what sets one. */
 	readonly workingDirectoryLabel: string;
-	/** The working directory's abbreviated path, or null when none is set. */
-	readonly workingDirectory: string | null;
-	/** The working directory's full path, as the picker takes it; null when none is set. */
-	readonly workingDirectoryPath: string | null;
-	/** Sets or clears the working directory; set where it can be picked in place. */
-	onWorkingDirectoryChange?: (directory: string | null) => void;
 }

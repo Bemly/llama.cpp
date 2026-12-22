@@ -1,12 +1,11 @@
 <script lang="ts">
 	import * as Alert from '@ggml-org/llama-ui/ui/alert';
 	import { AlertTriangle, Loader2, RefreshCw } from '@lucide/svelte';
-	import { HTTP_STATUS, ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
+	import { ICON_CLASS_DEFAULT } from '#lib/constants/index.ts';
 	import { serverStore } from '#lib/stores/index.ts';
 
-	// a server still starting is retried quietly at first (serverStore.isConnecting)
-	let hasError = $derived(!!serverStore.error && !serverStore.isConnecting);
-	let isLoadingModel = $derived(serverStore.status === HTTP_STATUS.SERVICE_UNAVAILABLE);
+	let hasError = $derived(!!serverStore.error);
+	let isLoadingModel = $derived(serverStore.status === 503);
 </script>
 
 {#if hasError || isLoadingModel}

@@ -25,7 +25,7 @@
 						<Gauge class="size-icon-xs" />
 					{/snippet}
 
-					42.7 tk/s
+					42.7 t/s
 				</BadgeInfo>
 
 				<BadgeInfo>

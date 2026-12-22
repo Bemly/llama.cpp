@@ -30,9 +30,11 @@
 		},
 
 		copy: async (message: DatabaseMessage, contentOverride?: string) => {
+			const asPlainText = Boolean(currentConfig.copyTextAttachmentsAsPlainText);
 			const clipboardContent = formatMessageForClipboard(
 				contentOverride ?? message.content,
-				message.extra
+				message.extra,
+				asPlainText
 			);
 
 			await copyToClipboard(clipboardContent, 'Message copied to clipboard');
@@ -242,7 +244,7 @@
 		{#each displayMessages as { isLastAssistantMessage, isLastUserMessage, message, nextAssistantMessage, siblingInfo, toolMessages }, index (message.id)}
 			<LazyChatMessage
 				{chatActions}
-				class="mx-auto mt-8 w-full max-w-3xl"
+				class="mx-auto mt-4 w-full max-w-3xl"
 				eager={index >= displayMessages.length - LANDING_EAGER_ROWS}
 				{isLastAssistantMessage}
 				{isLastUserMessage}
@@ -253,32 +255,31 @@
 			/>
 		{/each}
 
-		{#if conversationsStore.activeConversation && agenticStore.getPendingSteeringMessageContent(conversationsStore.activeConversation!.id) !== null}
+		{#if conversationsStore.activeConversation && agenticStore.getPendingSteeringMessageContent(conversationsStore.activeConversation!.id)}
 			{@const convId = conversationsStore.activeConversation!.id}
 			{@const pendingContent = agenticStore.getPendingSteeringMessageContent(convId)}
 
-			<!-- a voice message can go without text: its clip is the message -->
-			{#if pendingContent !== null}
+			{#if pendingContent}
 				<ChatMessageUserPending
-					class="mx-auto mt-8 w-full max-w-3xl"
+					class="mx-auto mt-4 w-full max-w-3xl"
 					content={pendingContent}
 					extras={agenticStore.getPendingSteeringMessageExtras(convId)}
-					onCancel={() => chatStore.returnQueuedMessages(convId)}
+					onDelete={() => agenticStore.clearSteeringMessage(convId)}
 					onEdit={(newContent, extras) =>
 						agenticStore.injectSteeringMessage(convId, newContent, extras)}
 					onSendImmediately={() => chatStore.abortCurrentFlow(convId)}
 				/>
 			{/if}
-		{:else if conversationsStore.activeConversation && chatStore.getPendingMessageContent(conversationsStore.activeConversation!.id) !== null}
+		{:else if conversationsStore.activeConversation && chatStore.getPendingMessageContent(conversationsStore.activeConversation!.id)}
 			{@const convId = conversationsStore.activeConversation!.id}
 			{@const pendingContent = chatStore.getPendingMessageContent(convId)}
 
-			{#if pendingContent !== null}
+			{#if pendingContent}
 				<ChatMessageUserPending
-					class="mx-auto mt-8 w-full max-w-3xl"
+					class="mx-auto mt-4 w-full max-w-3xl"
 					content={pendingContent}
 					extras={chatStore.getPendingMessageExtras(convId)}
-					onCancel={() => chatStore.returnQueuedMessages(convId)}
+					onDelete={() => chatStore.clearPendingMessage(convId)}
 					onEdit={(newContent, extras) =>
 						chatStore.injectPendingMessage(convId, newContent, extras)}
 					onSendImmediately={() => chatStore.abortCurrentFlow(convId)}
