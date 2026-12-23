@@ -211,6 +211,9 @@ add_library(ggml-base
 if (TOSH_ENABLE_DYNAMIC_MOE)
     target_include_directories(ggml-base PUBLIC ${CMAKE_SOURCE_DIR}/tosh-moe)
     target_compile_definitions(ggml-base PUBLIC TOSH_ENABLE_DYNAMIC_MOE)
+    # the Metal backend and the tools call these across the dylib boundary, and ggml-base
+    # is built with hidden visibility
+    set_source_files_properties(${TOSH_MOE_SOURCES} PROPERTIES COMPILE_OPTIONS "-fvisibility=default")
 endif()
 
 set_target_properties(ggml-base PROPERTIES
@@ -612,6 +615,7 @@ ggml_add_backend(CANN)
 ggml_add_backend(CUDA)
 ggml_add_backend(ET)
 ggml_add_backend(HIP)
+ggml_add_backend(HRX)
 ggml_add_backend(METAL)
 ggml_add_backend(MUSA)
 ggml_add_backend(RPC)

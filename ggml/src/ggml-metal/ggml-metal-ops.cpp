@@ -10024,6 +10024,13 @@ int ggml_metal_op_moe_reduce(ggml_metal_op_t ctx, int idx) {
     return n_fuse;
 }
 
+// the fork's bitonic top_k kernels read only src0 and write op, no scratch beyond the output
+size_t ggml_metal_op_top_k_extra(const struct ggml_tensor * op) {
+    GGML_ASSERT(op->op == GGML_OP_TOP_K);
+    GGML_UNUSED(op);
+    return 0;
+}
+
 int ggml_metal_op_top_k(ggml_metal_op_t ctx, int idx) {
     ggml_tensor * op = ctx->node(idx);
 
